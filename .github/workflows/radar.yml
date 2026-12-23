@@ -1,10 +1,10 @@
 name: eBPF Paper Daily
 
 on:
-  # 阶段二定时验证: 每 15 分钟错峰自动触发 (避开 :00 / :30, 不会因注册延迟过点失效)
-  # 验证到两次 Scheduled 自动触发成功后, 立即切回阶段三的每日/每周正式计划
-  schedule:
-    - cron: '7,22,37,52 * * * *'
+  # 正式运行: 通过外部定时服务调用 workflow_dispatch 每 7 天精准触发一次 (也可手动触发)
+  # 如需改用 GitHub 原生定时, 可取消下方注释:
+  # schedule:
+  #   - cron: '17 1 * * 1'
   workflow_dispatch:
 
 permissions:

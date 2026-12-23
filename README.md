@@ -30,4 +30,4 @@
 ## 自部署与按时间段回溯
 
 - **GitHub Secrets** (全部可选): `GEMINI_API_KEY` (中文简介与分类), `OPENALEX_API_KEY` (提升 OpenAlex 配额), `GITEE_TOKEN` + `GITEE_REPO` (镜像同步).
-- **定时与历史回溯**: 默认按 `.github/workflows/radar.yml` 中的定时计划自动更新; 如需批量回溯历史月份, 在 `radar/config.toml` 的 `[schedule]` 填好 `months` 或 `ranges`, 推上去后在 Actions 页面点一次 `Run workflow` 即可在单次 CI 中全部抓完 (已抓期号自动跳过).
+- **定时与历史回溯**: 推荐每 7 天通过 `workflow_dispatch` (或启用 `.github/workflows/radar.yml` 中的 `schedule`) 定时更新一次, 默认回溯 14 天并自动去重; 如需回溯历史月份, 在 `radar/config.toml` 的 `[schedule]` 填入 `months` 或 `ranges`, 推上去后点一次 `Run workflow` 即可自动补齐 (已抓期号自动跳过).
