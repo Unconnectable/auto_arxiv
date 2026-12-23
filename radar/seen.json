@@ -180,24 +180,31 @@
       "venue_upgrades": []
     },
     "2026-12-23": {
+      "ci_seconds": 15.9,
       "keywords": [
         "gpu_ext",
-        "BPF arenas",
-        "Vero",
-        "VEX",
         "ePass",
-        "Advaita"
+        "VEX",
+        "TC-BPF",
+        "autonuma_ext",
+        "XDP"
       ],
       "model": "gemini-3.5-flash-lite",
-      "overview": "本期收录的 eBPF 相关研究聚焦于内核扩展、安全验证以及网络可观测性等核心领域。代表性工作涵盖了利用 eBPF 实现操作系统级 GPU 资源管理、可编程报文调度、eBPF 验证器与安全性增强，以及云原生环境下的流量防护与性能测量。整体展现了 eBPF 技术在系统演进、安全审计和高效网络处理中的深度应用。",
-      "updated_bjt": "2026年12月23日 星期三 14:00:54 (UTC+8)"
+      "overview": "本期收集的 eBPF 相关研究与文章广泛涵盖了操作系统资源管理、内核安全验证与运行时强制、网络可观测性及流量调度等核心方向。多个系统通过引入 eBPF 实现了 GPU 管理、报文调度、5G 核心网测量以及 DDoS 保护等功能的动态扩展。同时，结合大语言模型和形式化验证探索 eBPF 验证器与代码生成也成为了重要的研究前沿。",
+      "updated_bjt": "2026年12月23日 星期三 22:15:25 (UTC+8)",
+      "usage": {
+        "calls": 3,
+        "input_tokens": 4355,
+        "output_tokens": 886
+      },
+      "venue_upgrades": []
     }
   },
   "ci_stats": {
     "2026-12": {
-      "billed_minutes": 14,
-      "runs": 6,
-      "total_seconds": 606
+      "billed_minutes": 15,
+      "runs": 7,
+      "total_seconds": 622
     }
   },
   "items": {
@@ -1035,7 +1042,7 @@
       "venue_type": "arXiv 预印本"
     },
     "arxiv:2612.22614": {
-      "abstract": "AI coding agents turn a user's goal into commands, file edits, and job submissions. They have thus become users of shared computer systems, which were designed for humans working at a terminal. A human's pace kept repeated operations on these systems cheap, but agents work much faster. We define the agent tax as the extra load that an agent puts on a shared system beyond what its task requires. We measured the agent tax on a production high-performance computing cluster by joining 26 days of eBPF traces from all eight login nodes with Slurm accounting records. During this period, 33% of login-node users ran an agent, and jobs submitted by agents used 41% of the cluster's GPU-hours. We find that agents add load to every shared component, mostly through operations that were cheap at a human's pace. Agents leave idle sessions holding DRAM on shared hosts, poll the scheduler for job status, repeatedly scan shared storage, request more resources than their jobs use, and repeat mistakes that were already fixed. For example, per active user-day, agents query the scheduler 18 times as often as humans and scan shared storage 41 times as often. These behaviors follow from how agents work, so they are likely to appear on other shared systems as well. Agents can also respond to messages immediately, so a shared system can negotiate with them. We outline a scheduler agent that uses past...",
+      "abstract": "AI coding agents turn a user's goal into commands, file edits, and job submissions. They have thus become users of shared computer systems, which were designed for humans working at a terminal. A human's pace kept repeated operations on these systems cheap, but agents work much faster. We define the agent tax as the extra load that an agent puts on a shared system beyond what its task requires. We measured the agent tax on a production high-performance computing cluster by joining 26 days of eBPF traces from all eight login nodes with Slurm accounting records. During this period, 33% of login-node users ran an agent, and jobs submitted by agents used 41% of the cluster's GPU-hours. We find that agents add load to every shared component, mostly through operations that were cheap at a human's pace. Agents leave idle sessions holding DRAM on shared hosts, poll the scheduler for job status, repeatedly scan shared storage, request more resources than their jobs use, and repeat mistakes that were already fixed. For example, per active user-day, agents query the scheduler 18 times as often as humans and scan shared storage 41 times as often. These behaviors follow from how agents work, so they are likely to appear on other shared systems as well. Agents can also respond to messages immediately, so a shared system can negotiate with them. We outline a scheduler agent that uses past runs to negotiate each job's size with the user's agent and, when it refuses a job, returns a fix that the owner of the violated rule has approved. We will release the anonymized dataset of 2.05 million agent tool calls.",
       "arxiv_id": "2612.22614",
       "authors": [
         "Bintang Dwi Marthen",
@@ -1052,10 +1059,13 @@
       ],
       "ccf_rank": "",
       "code_urls": [],
+      "comment": "15 pages, 16 figures",
       "doi": "",
       "ingested_at": "2026-12-23T06:00:53Z",
       "ingested_at_bjt": "2026年12月23日 星期三 14:00:53 (UTC+8)",
-      "institutions": [],
+      "institutions": [
+        "Harvard University"
+      ],
       "kind": "preprint",
       "method_summary": "结合 26 天的 eBPF 登录节点追踪与集群账单记录发现，AI 编码 Agent 显著加重了共享系统的各项组件负载，消耗了大量 GPU 资源。",
       "one_liner": "通过 eBPF 追踪分析 AI 编码 Agent 作为新兴系统工作负载对共享集群带来的额外负载（Agent Tax）。",
@@ -1098,7 +1108,10 @@
       "doi": "",
       "ingested_at": "2026-12-23T06:00:53Z",
       "ingested_at_bjt": "2026年12月23日 星期三 14:00:53 (UTC+8)",
-      "institutions": [],
+      "institutions": [
+        "North Eastern Regional Institute of Science and Technology",
+        "North East Institute of Science and Technology"
+      ],
       "kind": "preprint",
       "method_summary": "通过独立运行的组件协同收集并标准化事件，实现了较低的基准延迟与良好的检测覆盖率。",
       "one_liner": "提出结合 YARA 签名、eBPF 运行时感知与主机遥测关联的模块化 Linux 恶意软件检测平台。",
@@ -1125,7 +1138,7 @@
       "venue_type": "arXiv 预印本"
     },
     "arxiv:2612.23988": {
-      "abstract": "Provenance supports security monitoring and forensics by capturing causal relationships between system objects and representing them as provenance graphs. On Linux, eBPF has become the preferred capture means for provenance, but key design decisions for security-oriented capture remain unsettled: i) where to capture in the kernel execution flow; ii) what kernel hooks to instrument; and iii) how to model objects as graph nodes. We analyze how these choices affect the portability, robustness, performance, and downstream usability of capture systems. We find recurring pitfalls in existing systems, such as unsound graphs due to incomplete node attributes, dangling edges, or kernel objects that cannot be uniquely identified without a patched kernel. From these findings, we derive recommendations for robustly capturing sound and concise graphs: i) capture at the Linux Security Module (LSM) interface, immune to TOCTOU attacks; ii) instrument a curated set of LSM hooks tailored to intrusion detection and forensics; and iii) version objects only on modification and identify them uniquely via an atomic UUID counter. We implement and empirically validate them in RECAP, a configurable LSM-based reference implementation instrumenting 43 LSM hooks. Against state-of-the-art baselines, our recommended design yields sound and $11$--$20\\times$ more concise graphs and improves performance by $...",
+      "abstract": "Provenance supports security monitoring and forensics by capturing causal relationships between system objects and representing them as provenance graphs. On Linux, eBPF has become the preferred capture means for provenance, but key design decisions for security-oriented capture remain unsettled: i) where to capture in the kernel execution flow; ii) what kernel hooks to instrument; and iii) how to model objects as graph nodes. We analyze how these choices affect the portability, robustness, performance, and downstream usability of capture systems. We find recurring pitfalls in existing systems, such as unsound graphs due to incomplete node attributes, dangling edges, or kernel objects that cannot be uniquely identified without a patched kernel. From these findings, we derive recommendations for robustly capturing sound and concise graphs: i) capture at the Linux Security Module (LSM) interface, immune to TOCTOU attacks; ii) instrument a curated set of LSM hooks tailored to intrusion detection and forensics; and iii) version objects only on modification and identify them uniquely via an atomic UUID counter. We implement and empirically validate them in RECAP, a configurable LSM-based reference implementation instrumenting 43 LSM hooks. Against state-of-the-art baselines, our recommended design yields sound and $11$--$20\\times$ more concise graphs and improves performance by $7.6$--$13\\times$ for intrusion detection and by $4\\times$ for signature-based forensics, while reducing data loss and imposing similar or lower overhead. We release RECAP and a dataset of graphs captured by its variants and the compared systems in benign and malicious scenarios.",
       "arxiv_id": "2612.23988",
       "authors": [
         "Paul Houssel",
@@ -1144,7 +1157,13 @@
       "doi": "",
       "ingested_at": "2026-12-23T06:00:53Z",
       "ingested_at_bjt": "2026年12月23日 星期三 14:00:53 (UTC+8)",
-      "institutions": [],
+      "institutions": [
+        "Orange (France)",
+        "Institut Polytechnique de Paris",
+        "Télécom SudParis",
+        "Services répartis, Architectures, MOdélisation, Validation, Administration des Réseaux",
+        "University of Luxembourg"
+      ],
       "kind": "preprint",
       "method_summary": "分析了现有 eBPF 捕获系统在内核执行流中的选择陷阱，建议在 Linux 安全模块（LSM）等关键点捕获以生成健全、简洁的溯源图。",
       "one_liner": "重新审视了 Linux 安全导向溯源系统中基于 eBPF 的内核事件捕获点选择与建模方法。",
@@ -1171,7 +1190,7 @@
       "venue_type": "arXiv 预印本"
     },
     "arxiv:2612.30048": {
-      "abstract": "When the Linux kernel verifier rejects an extended Berkeley Packet Filter (eBPF) program, the location named in its terminal error often differs from the source location at which the missing safety obligation should have been established. We present bpfix-adversarial, a Python evaluation harness that scores where eBPF diagnostic tools point against the lines that developers changed to fix the program, and checks whether that answer holds under program rewrites that the verifier still checks. On all 75 cases of upstream bpfix's main split, scored against the lines each developer's fix changes, bpfix's primary location, its arrow, is on the fix in 34 of 74 scorable cases, against 7 expected for a random line. bpfix's arrow always names the line where the kernel verifier stopped, so this result belongs to the verifier; bpfix's own contribution is in its labels, one of which is on the fix in 50 cases, against 13 for as many random lines. On five rejections fixed in public projects, a bpfix label reaches the fix in 4. Under padding that the verifier processes, no tool's reported line moves off the fix. The scores come from one kernel pin, and there is no formal proof that pads and renames preserve semantics. bpfix-adversarial thus lets builders of eBPF diagnostic tools measure, against the fixes developers actually made, how much their tool adds to the line where the verifier sto...",
+      "abstract": "When the Linux kernel verifier rejects an extended Berkeley Packet Filter (eBPF) program, the location named in its terminal error often differs from the source location at which the missing safety obligation should have been established. We present bpfix-adversarial, a Python evaluation harness that scores where eBPF diagnostic tools point against the lines that developers changed to fix the program, and checks whether that answer holds under program rewrites that the verifier still checks. On all 75 cases of upstream bpfix's main split, scored against the lines each developer's fix changes, bpfix's primary location, its arrow, is on the fix in 34 of 74 scorable cases, against 7 expected for a random line. bpfix's arrow always names the line where the kernel verifier stopped, so this result belongs to the verifier; bpfix's own contribution is in its labels, one of which is on the fix in 50 cases, against 13 for as many random lines. On five rejections fixed in public projects, a bpfix label reaches the fix in 4. Under padding that the verifier processes, no tool's reported line moves off the fix. The scores come from one kernel pin, and there is no formal proof that pads and renames preserve semantics. bpfix-adversarial thus lets builders of eBPF diagnostic tools measure, against the fixes developers actually made, how much their tool adds to the line where the verifier stopped.",
       "arxiv_id": "2612.30048",
       "authors": [
         "Seke Kazuru"
@@ -1213,7 +1232,7 @@
       "venue_type": "arXiv 预印本"
     },
     "arxiv:2612.33756": {
-      "abstract": "eBPF has emerged as the de facto solution for kernel extensibility by combining dynamically loaded programs with a static verifier that proves each program safe before it runs. Yet the verifier's analysis is imprecise, and it rejects many valid programs. Its decision also depends on the compiler and the kernel version, so a working program can fail to load after a benign change to either. Static verification also leaves safety gaps: some properties are inherently dynamic, and a verifier bug lets an unsafe program run with kernel privilege. We propose verifier-cooperative transformation, which keeps the verifier as the gatekeeper, rewrites a program's bytecode so that the verifier accepts it without a source change, and adds run-time enforcement where static reasoning is insufficient. We realize this approach in ePass, a compiler library that lifts eBPF bytecode to a lightweight SSA-based IR, applies modular passes that we model and prove correct in Lean 4, and uses the verifier's existing outputs as feedback. By default, the loader links ePass and the kernel is unmodified. ePass can also be built into the kernel, where an administrator forces passes on every program that any loader submits. On Linux 6.12, ePass repairs 182 of 317 falsely rejected programs without inserting checks, repairs every complexity breakage of the tracexec tool that we reproduce, and runs programs tha...",
+      "abstract": "eBPF has emerged as the de facto solution for kernel extensibility by combining dynamically loaded programs with a static verifier that proves each program safe before it runs. Yet the verifier's analysis is imprecise, and it rejects many valid programs. Its decision also depends on the compiler and the kernel version, so a working program can fail to load after a benign change to either. Static verification also leaves safety gaps: some properties are inherently dynamic, and a verifier bug lets an unsafe program run with kernel privilege. We propose verifier-cooperative transformation, which keeps the verifier as the gatekeeper, rewrites a program's bytecode so that the verifier accepts it without a source change, and adds run-time enforcement where static reasoning is insufficient. We realize this approach in ePass, a compiler library that lifts eBPF bytecode to a lightweight SSA-based IR, applies modular passes that we model and prove correct in Lean 4, and uses the verifier's existing outputs as feedback. By default, the loader links ePass and the kernel is unmodified. ePass can also be built into the kernel, where an administrator forces passes on every program that any loader submits. On Linux 6.12, ePass repairs 182 of 317 falsely rejected programs without inserting checks, repairs every complexity breakage of the tracexec tool that we reproduce, and runs programs that use the BPF arena, a program-managed heap, on kernels without it. Without inserting checks, ePass loads none of 191 buggy programs. ePass mitigates 28 known eBPF vulnerabilities, and its enforcement passes add 0.5% on average to system-call and file-system benchmarks with Falco's probe attached. ePass is available at https://github.com/OrderLab/ePass.",
       "arxiv_id": "2612.33756",
       "authors": [
         "Yiming Xiang",
@@ -1231,10 +1250,15 @@
       "code_urls": [
         "https://github.com/OrderLab/ePass"
       ],
+      "comment": "18 pages, 6 figures",
       "doi": "",
       "ingested_at": "2026-12-23T06:00:53Z",
       "ingested_at_bjt": "2026年12月23日 星期三 14:00:53 (UTC+8)",
-      "institutions": [],
+      "institutions": [
+        "The University of Texas at Austin",
+        "University of Michigan",
+        "Northeastern University"
+      ],
       "kind": "preprint",
       "method_summary": "ePass 将 eBPF 字节码提升到轻量级 SSA 表示并进行重写，使验证器无需修改源码即可接受，同时对静态推理不足之处加入运行时强制。",
       "one_liner": "提出 verifier-cooperative 重写与运行时强制机制 ePass，解决 eBPF 静态验证器过于保守的问题。",
@@ -6649,7 +6673,7 @@
       "venue_type": "ACM Workshop"
     },
     "doi:10.1145/3830454.3846690": {
-      "abstract": "TLS encryption provides much-needed privacy and security for Internet traffic. However, it also renders transmitted data opaque to users and researchers, creating conditions in which privacy harms can occur undetected. On desktop browsers and iOS, platform-enforced constraints centralize TLS handling within a single inspectable TLS stack, enabling tractable traffic analysis. In contrast, Android permits apps to bundle arbitrary TLS libraries, making traffic instrumentation a persistent challenge. While previous research has established various TLS instrumentation techniques, their comparative effectiveness and completeness remain largely unevaluated. We bridge this gap by critically examining three popular TLS instrumentation approaches and identifying their limitations. We further design and build Advaita, a novel eBPF-based TLS instrumentation framework that significantly outperforms existing approaches. Using Advaita, we uncover blind spots in existing approaches across popular apps known to circumvent analysis, including TikTok, Instagram, and Snapchat, as well as apps that rely extensively on third-party components. Advaita detects at least 35% more organizations receiving user traffic and 27% more organizations receiving personally identifiable information than the next-best approach. We also document widespread potential violations of Google Play's mandatory developer...",
+      "abstract": "TLS encryption provides much-needed privacy and security for Internet traffic. However, it also renders transmitted data opaque to users and researchers, creating conditions in which privacy harms can occur undetected. On desktop browsers and iOS, platform-enforced constraints centralize TLS handling within a single inspectable TLS stack, enabling tractable traffic analysis. In contrast, Android permits apps to bundle arbitrary TLS libraries, making traffic instrumentation a persistent challenge. While previous research has established various TLS instrumentation techniques, their comparative effectiveness and completeness remain largely unevaluated. We bridge this gap by critically examining three popular TLS instrumentation approaches and identifying their limitations. We further design and build Advaita, a novel eBPF-based TLS instrumentation framework that significantly outperforms existing approaches. Using Advaita, we uncover blind spots in existing approaches across popular apps known to circumvent analysis, including TikTok, Instagram, and Snapchat, as well as apps that rely extensively on third-party components. Advaita detects at least 35% more organizations receiving user traffic and 27% more organizations receiving personally identifiable information than the next-best approach. We also document widespread potential violations of Google Play's mandatory developer policies by organizations including ByteDance, Meta, and Google; 35 of these were detected exclusively by our approach and appear to violate platform rules for app removal. Our findings underscore that privacy audits relying on existing approaches underestimate the scope of data collection on Android, with direct implications for policy enforcement.",
       "arxiv_id": "2612.31216",
       "authors": [
         "Abhinav Saxena",
@@ -6659,8 +6683,11 @@
       "categories": [
         "cs.CR"
       ],
-      "ccf_rank": "",
-      "code_urls": [],
+      "ccf_rank": "CCF-A",
+      "code_urls": [
+        "https://github.com/xandfury/advaita_artifacts"
+      ],
+      "comment": "Published at ACM CCS 2026. 15 pages. Artifact: https://github.com/xandfury/advaita_artifacts",
       "doi": "10.1145/3830454.3846690",
       "ingested_at": "2026-12-23T06:00:53Z",
       "ingested_at_bjt": "2026年12月23日 星期三 14:00:53 (UTC+8)",
@@ -6669,7 +6696,7 @@
       "method_summary": "本文评估了现有三种 TLS 插桩方法并揭示其局限性，进而设计了新型 eBPF 框架 Advaita。该框架显著提升了 Android 系统下的 TLS 流量监测覆盖率。",
       "one_liner": "设计并构建了基于 eBPF 的 Advaita 框架，解决 Android TLS 插桩不全的问题。",
       "pdf_url": "https://arxiv.org/pdf/2612.31216v1",
-      "pub_status": "预印本",
+      "pub_status": "已录用",
       "published_at": "2026-12-18",
       "relevant": true,
       "score": 4,
@@ -6779,7 +6806,7 @@
       "venue_type": "ACM 会议"
     },
     "doi:10.1145/3845814.3850045": {
-      "abstract": "GPU resource management policies govern how a system places memory and schedules GPU tasks. They play an important role in determining application performance, and the ideal policy for a given deployment often depends on low-level details such as the application, workloads, and hardware. AI agents would make it possible to automatically optimize GPU resource management policies, but require three properties of a system: safety, to ensure that a broken policy cannot cause a system crash; dynamism, to enable policy changes without restarts; and full-stack, to ensure that the policy can observe device and application states and control low-level hardware. Unfortunately, existing techniques for GPU resource management fail to meet these needs. We introduce gpu_ext, a new system that provides an OS interface for GPU resource management that is safe, dynamic, and full-stack by turning to eBPF: gpu_ext policies include eBPF callback functions that the system invokes on a specified event (e.g., when code reaches a function). The system includes a novel execution model that separates the effect of a callback from its triggering event. Namely, gpu_ext supports policies that asynchronously transition resources between states, potentially invoking multiple transitions at a single point-in-time. We implemented gpu_ext on the Linux NVIDIA GPU driver and find that AI-generated policies imp...",
+      "abstract": "GPU resource management policies govern how a system places memory and schedules GPU tasks. They play an important role in determining application performance, and the ideal policy for a given deployment often depends on low-level details such as the application, workloads, and hardware. AI agents would make it possible to automatically optimize GPU resource management policies, but require three properties of a system: safety, to ensure that a broken policy cannot cause a system crash; dynamism, to enable policy changes without restarts; and full-stack, to ensure that the policy can observe device and application states and control low-level hardware. Unfortunately, existing techniques for GPU resource management fail to meet these needs. We introduce gpu_ext, a new system that provides an OS interface for GPU resource management that is safe, dynamic, and full-stack by turning to eBPF: gpu_ext policies include eBPF callback functions that the system invokes on a specified event (e.g., when code reaches a function). The system includes a novel execution model that separates the effect of a callback from its triggering event. Namely, gpu_ext supports policies that asynchronously transition resources between states, potentially invoking multiple transitions at a single point-in-time. We implemented gpu_ext on the Linux NVIDIA GPU driver and find that AI-generated policies improve throughput by 1.76× over application-tuned baselines and reduce tail latency by up to 2×, without application modifications. Reimplementations of seven prior policies with gpu_ext achieve performance close to their native implementations. Moreover, we find that there were zero OS kernel panics through the optimization process, highlighting gpu_ext's safety.",
       "arxiv_id": "",
       "authors": [
         "Yusheng Zheng",
@@ -6830,7 +6857,7 @@
       "venue_type": "ACM 会议"
     },
     "doi:10.1145/3845814.3850055": {
-      "abstract": "The boundary between an operating-system kernel and its user-space applications has moved into shared memory. Zero-copy interfaces such as io_uring and BPF arenas place shared memory directly between code that obeys the C memory model and code that obeys the Linux Kernel Memory Model (LKMM). No formal model spans this boundary, and the two underlying models are structurally different. C builds happens-before from explicit release-acquire pairs, while the LKMM builds it from preserved program order. We present the C/LKMM compound memory model, the first formal memory model specification of the user-kernel boundary. The compound model takes the LKMM as its structural basis and bridges it with C through two ideas: a synchronize-threads relation that parameterizes synchronization strength by the language of the operations involved, and fence context sharing, which lets a single LKMM fence context participate in multiple synchronizations without leaving its native context. We prove three correctness properties: pure-C programs retain their C semantics, pure-Linux programs retain their LKMM semantics, and shared synchronization primitives are interchangeable across the boundary-and complement them with systematic litmus-test validation. Using the model as a guide, we develop a family of lock-free data structures shared between user-space C and eBPF kernel code over BPF arenas. Fin...",
+      "abstract": "The boundary between an operating-system kernel and its user-space applications has moved into shared memory. Zero-copy interfaces such as io_uring and BPF arenas place shared memory directly between code that obeys the C memory model and code that obeys the Linux Kernel Memory Model (LKMM). No formal model spans this boundary, and the two underlying models are structurally different. C builds happens-before from explicit release-acquire pairs, while the LKMM builds it from preserved program order. We present the C/LKMM compound memory model, the first formal memory model specification of the user-kernel boundary. The compound model takes the LKMM as its structural basis and bridges it with C through two ideas: a synchronize-threads relation that parameterizes synchronization strength by the language of the operations involved, and fence context sharing, which lets a single LKMM fence context participate in multiple synchronizations without leaving its native context. We prove three correctness properties: pure-C programs retain their C semantics, pure-Linux programs retain their LKMM semantics, and shared synchronization primitives are interchangeable across the boundary-and complement them with systematic litmus-test validation. Using the model as a guide, we develop a family of lock-free data structures shared between user-space C and eBPF kernel code over BPF arenas. Finally, we identify and fix a real cross-boundary memory ordering bug in the Linux kernel's kcov subsystem; both halves of the fix have been accepted upstream.",
       "arxiv_id": "",
       "authors": [
         "Hastin Kapoor",
@@ -7252,6 +7279,49 @@
       "uid": "doi:10.1587/transinf.2025edl8063",
       "url": "https://doi.org/10.1587/transinf.2025edl8063",
       "venue": "IEICE Transactions on Information and Systems",
+      "venue_type": "学术期刊"
+    },
+    "doi:10.17694/bajece.2010707": {
+      "abstract": "Container orchestration platforms based on Kubernetes have become a core component of modern cloud architectures due to their flexibility and scalability; however, their dynamic, shared-kernel nature exposes a broad attack surface ranging from network-based attacks to container escape and cryptojacking. In this study, a multidimensional intrusion detection dataset (MIDS), generated in an isolated virtual testbed that jointly fuses network flow, container resource usage, and kernel-level system call (eBPF) telemetry, comprising 182,640 samples and 434 features, is used to perform 10-class attack classification (benign traffic and nine attack types). The Crypto Mining class was excluded from the classification task because it contains only seven samples in total, which cannot support supervised evaluation; it is discussed among the limitations. Columns that act as proxies for the sequential order in which the attack scenarios were executed in the testbed (source port, all calendar and clock fields, capture offset, and the container last-seen timestamps) were excluded from the feature space, since they encode the data-generation schedule rather than any attack signature. Following a comprehensive preprocessing and feature engineering pipeline, seven classifiers (Logistic Regression, Decision Tree, Random Forest, XGBoost, LightGBM, a Multi-Layer Perceptron (MLP), and a One-Dimensional Convolutional Neural Network (1D-CNN)) were trained and compared. After a two-stage feature selection procedure (variance-threshold filtering and correlation-based elimination), the original 434-dimensional feature space was reduced to 158 features, which were used for model training. Because the scenarios were executed sequentially in the testbed, models were evaluated over five forward-chaining chronological folds in which each class is ordered in time and the test partition always follows the training partition; all reported values are means and standard deviations over these folds. Hyperparameters were selected by a random search with an identical budget of ten candidates per classical model, conducted on training data only. Experimental results show that the four tree-based models achieve macro F1 scores spanning 0.8913 to 0.8984 that are statistically indistinguishable from one another. The difference between the two highest-ranked models (0.0012) is smaller than its fold-...",
+      "arxiv_id": "",
+      "authors": [
+        "Musab Coşkun",
+        "Onur Polat"
+      ],
+      "batch_date": "2026-12-23",
+      "categories": [],
+      "ccf_rank": "",
+      "code_urls": [],
+      "comment": "",
+      "doi": "10.17694/bajece.2010707",
+      "ingested_at": "2026-12-23T14:15:24Z",
+      "ingested_at_bjt": "2026年12月23日 星期三 22:15:24 (UTC+8)",
+      "institutions": [
+        "Bingöl University"
+      ],
+      "kind": "paper",
+      "method_summary": "使用包含多维遥测特征的数据集对 Kubernetes 环境中的各类攻击进行十分类评估。实验测试了几种树模型并分析了它们的宏平均 F1 分数表现。",
+      "one_liner": "结合容器资源使用、网络流与内核级 eBPF 系统调用遥测数据，研究了基于机器学习的多类网络攻击检测方法。",
+      "pdf_url": "https://dergipark.org.tr/en/download/article-file/6299904",
+      "pub_status": "已发表",
+      "published_at": "2026-12-14",
+      "relevant": true,
+      "score": 3,
+      "source": "OpenAlex",
+      "summarized": true,
+      "summary_model": "gemini-3.5-flash-lite",
+      "tags": [
+        "ebpf",
+        "kubernetes",
+        "intrusion_detection",
+        "system_calls"
+      ],
+      "title": "A Comparative Analysis of Machine Learning and Deep Learning Approaches for Multi-Class Cyber Attack Detection in Kubernetes-Based Cloud Environments",
+      "title_norm": "acomparativeanalysisofmachinelearninganddeeplearningapproachesformulticlasscyberattackdetectioninkubernetesbasedcloudenvironments",
+      "topic": "verify-sec",
+      "uid": "doi:10.17694/bajece.2010707",
+      "url": "https://doi.org/10.17694/bajece.2010707",
+      "venue": "Balkan Journal of Electrical and Computer Engineering",
       "venue_type": "学术期刊"
     },
     "doi:10.20944/preprints202602.0959.v1": {
@@ -8068,6 +8138,49 @@
       "uid": "doi:10.3390/app16115587",
       "url": "https://doi.org/10.3390/app16115587",
       "venue": "Applied Sciences",
+      "venue_type": "学术论文"
+    },
+    "doi:10.3390/electronics15245940": {
+      "abstract": "Dynamic unmanned aerial vehicle (UAV) networks need routing mechanisms that learn and repair multi-hop paths under rapid link turnover without broadcast storms. We present INC-SRv6, an in-network computing mechanism repurposing the IPv6 Segment Routing Header (SRH) and its Segments Left (SL) pointer into a self-learning, fast-failover control plane within an airborne SRv6 domain. As SL partitions segment_list in flight, slots ahead of SL record dynamic next-hop selections while the suffix behind SL carries an in-band multi-destination reachability vector. Routers extract distance-attenuated suffix updates, gate source admission by majority confidence (θ=0.51) with bounded binary probing (≤4 leaves), reverse the compacted SRH for lookup-free SRH-ACK corridor learning while forwarding DATA greedily per hop, and restore pre-transmission SRH snapshots for loop-free local failover. We evaluate INC-SRv6 across 2510 pure-L3 runs, 445 full-stack ns-3.47 wireless runs under Nakagami-m fading, and fixed-point C99/eBPF XDP kernels. Under 35 m/s flight with 20% relay churn, INC-SRv6 closes 30.7% of the avoidable-loss gap (92.12% vs. 89.07% toward a 99.01% oracle ceiling) and sustains 93.07–95.60% wireless delivery (78.42% at 491.5 kbps), while adaptive RFC 9800 NEXT-C-SID packing lowers 5-hop 512-B SRH overhead to 10.1% (13.0% with high-churn headroom).",
+      "arxiv_id": "",
+      "authors": [
+        "Zhiyuan Ren",
+        "Zhao Li"
+      ],
+      "batch_date": "2026-12-23",
+      "categories": [],
+      "ccf_rank": "",
+      "code_urls": [],
+      "comment": "",
+      "doi": "10.3390/electronics15245940",
+      "ingested_at": "2026-12-23T14:15:24Z",
+      "ingested_at_bjt": "2026年12月23日 星期三 22:15:24 (UTC+8)",
+      "institutions": [
+        "Xidian University"
+      ],
+      "kind": "paper",
+      "method_summary": "利用可重构的 SRH 指针与 eBPF XDP 内核捕获动态下一跳选择并维持多目的地可达性向量。仿真与测试结果表明其在保持高无线传输投递率的同时降低了封装开销。",
+      "one_liner": "提出 INC-SRv6 机制，在动态无人机网络中利用 IPv6 段路由头和固定点 C99/eBPF XDP 内核实现网内计算与快速故障转移。",
+      "pdf_url": "https://www.mdpi.com/2079-9292/15/24/5940/pdf",
+      "pub_status": "已发表",
+      "published_at": "2026-12-17",
+      "relevant": true,
+      "score": 3,
+      "source": "OpenAlex",
+      "summarized": true,
+      "summary_model": "gemini-3.5-flash-lite",
+      "tags": [
+        "ebpf",
+        "xdp",
+        "srv6",
+        "uav_networks"
+      ],
+      "title": "INC-SRv6: In-Network Route Exploration and Fast Failover Using Segment Routing Headers in Dynamic UAV Networks",
+      "title_norm": "incsrv6innetworkrouteexplorationandfastfailoverusingsegmentroutingheadersindynamicuavnetworks",
+      "topic": "net-obs",
+      "uid": "doi:10.3390/electronics15245940",
+      "url": "https://doi.org/10.3390/electronics15245940",
+      "venue": "Electronics",
       "venue_type": "学术论文"
     },
     "doi:10.3390/smartcities9060091": {
@@ -9779,7 +9892,7 @@
       "venue_type": "arXiv 预印本"
     },
     "doi:10.48550/arxiv.2612.26896": {
-      "abstract": "Prior work has shown that OS resource-management policies specialized to an application, hardware, and environment can substantially outperform general-purpose policies. Production kernels contain hundreds of such policies, offering a vast space of potential specializations. LLM agents can generate, evaluate, and refine these specializations far faster than human experts, a process we call \\emph{policy search}. However, existing kernels offer limited support for such search. Many policies lack runtime configuration interfaces or are embedded in the mechanisms they control, and existing extension frameworks such as eBPF were not designed to support policy search. We present zapOS, an OS design pattern for agent-driven policy search and runtime policy evolution. zapOS supports \\emph{observation} of kernel state across subsystems, \\emph{adaptation} of OS behavior at runtime, and \\emph{recovery} of kernel state upon policy revocation. zapOS exploits function boundaries to expose kernel events and state through Observable Queues (\\emph{OQueues}) and lets agents replace decision logic with verified eBPF programs or trusted kernel modules through \\emph{replaceable functions}. Developer annotations and static analysis identify which functions eBPF policies may replace and what kernel state must be preserved or rebuilt upon revocation. We implement zapOS in Linux and Asterinas, a Rus...",
+      "abstract": "Prior work has shown that OS resource-management policies specialized to an application, hardware, and environment can substantially outperform general-purpose policies. Production kernels contain hundreds of such policies, offering a vast space of potential specializations. LLM agents can generate, evaluate, and refine these specializations far faster than human experts, a process we call \\emph{policy search}. However, existing kernels offer limited support for such search. Many policies lack runtime configuration interfaces or are embedded in the mechanisms they control, and existing extension frameworks such as eBPF were not designed to support policy search. We present zapOS, an OS design pattern for agent-driven policy search and runtime policy evolution. zapOS supports \\emph{observation} of kernel state across subsystems, \\emph{adaptation} of OS behavior at runtime, and \\emph{recovery} of kernel state upon policy revocation. zapOS exploits function boundaries to expose kernel events and state through Observable Queues (\\emph{OQueues}) and lets agents replace decision logic with verified eBPF programs or trusted kernel modules through \\emph{replaceable functions}. Developer annotations and static analysis identify which functions eBPF policies may replace and what kernel state must be preserved or rebuilt upon revocation. We implement zapOS in Linux and Asterinas, a Rust-based kernel. OQueues and replaceable functions add tens of nanoseconds per call, with no overhead for unobserved functions. Using zapOS, an agent improves RocksDB throughput by up to 3.1$\\times$ on Linux, and reduces SQLite p99 latency by 27\\% on Asterinas.",
       "arxiv_id": "2612.26896",
       "authors": [
         "Aneesh Durg",
@@ -9829,7 +9942,7 @@
       "venue_type": "arXiv 预印本"
     },
     "doi:10.48550/arxiv.2612.28865": {
-      "abstract": "On NUMA machines, a thread runs faster when its memory is on its own node. The Linux NUMA balancer thus periodically searches for misplaced pages, by scanning the memory of each process. The scan makes pages inaccessible, so that the next access to each page faults. The kernel then migrates a page when its faults come from another node. Faults on scanned pages slow the program down, and occur on both local and remote accesses. The kernel therefore limits the number of pages scanned at a given time, and thus it can take tens of seconds to notice a misplaced page. We show that misplaced pages can be detected using memory protection keys, eliminating the scan and making only remote accesses fault. Our kernel tags memory with a key for the node on which the memory is located, such that each thread may only access memory that has the key of its own node. Local accesses then never fault, and a remote access is detected at once. We present autonuma_ext, an extensible NUMA balancer in which eBPF policies decide how to handle each fault. On two machines, each with four NUMA nodes, a policy that migrates memory to the node that accesses it, and later rechecks its decisions, runs 16 parallel programs 1.21$\\times$ and 1.38$\\times$ faster than NUMA balancing when threads stay on their CPUs, and 1.27$\\times$ and 1.32$\\times$ faster after we move the threads to another node. On three machi...",
+      "abstract": "On NUMA machines, a thread runs faster when its memory is on its own node. The Linux NUMA balancer thus periodically searches for misplaced pages, by scanning the memory of each process. The scan makes pages inaccessible, so that the next access to each page faults. The kernel then migrates a page when its faults come from another node. Faults on scanned pages slow the program down, and occur on both local and remote accesses. The kernel therefore limits the number of pages scanned at a given time, and thus it can take tens of seconds to notice a misplaced page. We show that misplaced pages can be detected using memory protection keys, eliminating the scan and making only remote accesses fault. Our kernel tags memory with a key for the node on which the memory is located, such that each thread may only access memory that has the key of its own node. Local accesses then never fault, and a remote access is detected at once. We present autonuma_ext, an extensible NUMA balancer in which eBPF policies decide how to handle each fault. On two machines, each with four NUMA nodes, a policy that migrates memory to the node that accesses it, and later rechecks its decisions, runs 16 parallel programs 1.21$\\times$ and 1.38$\\times$ faster than NUMA balancing when threads stay on their CPUs, and 1.27$\\times$ and 1.32$\\times$ faster after we move the threads to another node. On three machines, each with two nodes, a replication policy runs five read-mostly programs 1.29$\\times$ to 1.51$\\times$ faster than when using NUMA balancing.",
       "arxiv_id": "2612.28865",
       "authors": [
         "Jean-Pierre Lozi",
@@ -10405,7 +10518,7 @@
       "venue_type": "学术论文"
     },
     "doi:10.58346/jowua.2026.i4.174": {
-      "abstract": "In anticipation of an ever-increasing variety of uses in sixth-generation (6G) networks, which come with rapidly changing and increasingly stringent performance specifications, the ability to manually or by a set of rules configure the network simply is impractical. To deal with this issue, intent-based networking (IBN) attempts to automatically translate higher-level goals set out by the operator or application (i.e., intent) into lower-level policies in the network. However, most current implementations of IBN are limited to control and orchestration functions and do not actually change the configurations of the underlying programmable data plane. There is, therefore, a disconnect between the intent being captured and being enforced, resulting in a delay in the enforcement of a policy, with lower responsiveness levels, and reduced service level guarantees, and in particular for low-latency 6G applications. This paper proposes the Programmable Data Plane Architecture for Intent-Based Networking in 6G (PDP-IBN6G), in an effort to fill that gap. PDP-IBN6G integrates intent translation, policy compilation, and enforcement closely together by means of programmable data planes (utilizing either P4 or eBPF/XDP) to provide a direct and efficient connection between intent and packet-level behavior. PDP-IBN6G was evaluated in comparison to existing SDN using OpenFlow, existing rule-...",
+      "abstract": "In anticipation of an ever-increasing variety of uses in sixth-generation (6G) networks, which come with rapidly changing and increasingly stringent performance specifications, the ability to manually or by a set of rules configure the network simply is impractical. To deal with this issue, intent-based networking (IBN) attempts to automatically translate higher-level goals set out by the operator or application (i.e., intent) into lower-level policies in the network. However, most current implementations of IBN are limited to control and orchestration functions and do not actually change the configurations of the underlying programmable data plane. There is, therefore, a disconnect between the intent being captured and being enforced, resulting in a delay in the enforcement of a policy, with lower responsiveness levels, and reduced service level guarantees, and in particular for low-latency 6G applications. This paper proposes the Programmable Data Plane Architecture for Intent-Based Networking in 6G (PDP-IBN6G), in an effort to fill that gap. PDP-IBN6G integrates intent translation, policy compilation, and enforcement closely together by means of programmable data planes (utilizing either P4 or eBPF/XDP) to provide a direct and efficient connection between intent and packet-level behavior. PDP-IBN6G was evaluated in comparison to existing SDN using OpenFlow, existing rule-based intent systems, existing machine-learning-based intent systems that lack integration with the data plane & existing programmable data plane architectures. Evaluations revealed that PDP-IBN6G achieved an intent translation accuracy of 97.1%, a policy deployment latency of 34 ms, and a throughput of 39.7 million packets per second; thereby outpacing all other systems. PDP-IBN6G also demonstrated service level agreement compliance of 96.8%, reconfiguration times of 52 ms, and scalability robustness of 95.5%. Evaluation of the components present within PDP-IBN6G provided evidence for the contribution of each component to the architectural performance. In conclusion, PDP-IBN6G is capable of enabling fast, accurate, and scalable intent-driven control suitable for future autonomous and self-optimizing 6G network environments.",
       "arxiv_id": "",
       "authors": [
         "Jyoti Mahur",
@@ -10454,7 +10567,7 @@
       "venue_type": "学术期刊"
     },
     "doi:10.58346/jowua.2026.i4.309": {
-      "abstract": "Dynamic attack surfaces produced by cloud-native application environments based on containers, microservices, and Kubernetes orchestration present challenges for traditional static risk assessment approaches. Currently available methods of scoring risks related to vulnerabilities and rules of monitoring assign static risk scores that quickly become irrelevant with increasing workload, changing configurations, and new adversarial tactics, while most machine learning detectors provide little to no transparency for security operations teams. In this paper, we introduce an Explainable Dynamic Security Risk Quantification Framework (XBN-DSRQ) that incorporates a Dynamic Bayesian Network (DBN) inference engine, a SHapley Additive explanation (SHAP) explanation mechanism, and a k-steps-ahead threat prediction capability. Telemetry gathered from Kubernetes admission logs, eBPF-enabled network flow sensors, vulnerability feeds, and IAM audit log feeds is discretized into six causal risk factors - vulnerability exposure, misconfiguration, network exposure, identity risk, behavioral anomaly, and asset criticality - which constitute the conditional probability tables learned using hill-climbing structure learning with Bayesian Information Criterion scoring. The proposed framework was validated on 45 days of 428,713 telemetry event dataset of a simulated environment comprising of 50 micr...",
+      "abstract": "Dynamic attack surfaces produced by cloud-native application environments based on containers, microservices, and Kubernetes orchestration present challenges for traditional static risk assessment approaches. Currently available methods of scoring risks related to vulnerabilities and rules of monitoring assign static risk scores that quickly become irrelevant with increasing workload, changing configurations, and new adversarial tactics, while most machine learning detectors provide little to no transparency for security operations teams. In this paper, we introduce an Explainable Dynamic Security Risk Quantification Framework (XBN-DSRQ) that incorporates a Dynamic Bayesian Network (DBN) inference engine, a SHapley Additive explanation (SHAP) explanation mechanism, and a k-steps-ahead threat prediction capability. Telemetry gathered from Kubernetes admission logs, eBPF-enabled network flow sensors, vulnerability feeds, and IAM audit log feeds is discretized into six causal risk factors - vulnerability exposure, misconfiguration, network exposure, identity risk, behavioral anomaly, and asset criticality - which constitute the conditional probability tables learned using hill-climbing structure learning with Bayesian Information Criterion scoring. The proposed framework was validated on 45 days of 428,713 telemetry event dataset of a simulated environment comprising of 50 microservices and compared with five baseline models: static Bayesian Networks, logistic regression, random forests, XGBoost, and Long Short-Term Memory (LSTM) networks. The suggested method yielded a result with 96.7% accuracy, 95.9% precision, 96.2% recall, 96.0% F1-score, and 97.8% AUC-ROC, surpassing the best baseline model by 3.6 percentage points in terms of accuracy while improving the Brier calibration score to 0.041. Risk predictions three steps ahead identified risk transitions with an average of 9.4 minutes lead time, and an ablation analysis revealed that exclusion of the dynamic transitions module results in 6.8-point reduction of F1-score. Thus, we may conclude that integrating probabilistic causal models with explainability and short-term forecasting techniques is statistically justified and operationally understandable way to proactive cloud-based risk management.",
       "arxiv_id": "",
       "authors": [
         "Arasu Raman",
@@ -10880,6 +10993,92 @@
       "venue": "International Journal of Intelligent Systems and Data Science",
       "venue_type": "学术期刊"
     },
+    "doi:10.67693/bjcr-ed5e8wk5": {
+      "abstract": "The relocation of network inspection infrastructure during active Domain Name System (DNS) traffic introduces operational challenges involving service continuity, transaction state handling, destination-node verification, and supervisory control. Moving Target Defense (MTD) approaches provide mechanisms for dynamically altering infrastructure configurations in response to perceived threats; however, live migration of DNS inspection components requires explicit consideration of bidirectional DNS transaction behavior, candidate readiness, and uninterrupted legitimate resolution services. This paper presents DIANA-MOVE, a policy-supervised framework for threat-responsive relocation of DNS inspection nodes. The system integrates kernel-level network telemetry using the extended Berkeley Packet Filter (eBPF) and eXpress Data Path (XDP), bidirectional DNS transaction correlation, byte-level query-feature analytics, Ed25519 cryptographic candidate verification, and a controlled zero-copy traffic handoff mechanism utilizing AF_XDP sockets. The framework decouples strategic policy authority from operational execution: a trusted policy authority defines migration eligibility boundaries and security invariants via cryptographically signed Policy Control Envelopes (PCE), while the operational controller autonomously executes permitted migrations and manages state reconciliation. We implement a prototype testbed using isolated Linux network namespaces, virtual Ethernet (veth) topologies, and a compiled eBPF/XDP ingress telemetry program (diana_xdp.c). Empirical evaluation on a 4-vCPU, 3,808.2 MB testbed demonstrates clear Shannon byte-entropy separation between benign queries (3.387 bits) and Domain Generation Algorithm (DGA) traffic (4.156 bits), alongside sub-millisecond Ed25519 verification latency (P50 = 390.71 µs, P95 = 430.58 µs, P99 = 458.73 µs) and 100% filtration accuracy across 300 injected cryptographic signature, replay, and staleness anomalies over 1, 000 test iterations.",
+      "arxiv_id": "",
+      "authors": [
+        "Ishma Deshmukh Britton"
+      ],
+      "batch_date": "2026-12-23",
+      "categories": [],
+      "ccf_rank": "",
+      "code_urls": [],
+      "comment": "",
+      "doi": "10.67693/bjcr-ed5e8wk5",
+      "ingested_at": "2026-12-23T14:15:24Z",
+      "ingested_at_bjt": "2026年12月23日 星期三 22:15:24 (UTC+8)",
+      "institutions": [
+        "BCS — The Chartered Institute for IT",
+        "Savitribai Phule Pune University"
+      ],
+      "kind": "paper",
+      "method_summary": "系统整合了 eBPF/XDP 内核级网络遥测、DNS 事务关联及 AF_XDP 零拷贝流量交接机制。实测结果表明该系统能有效区分 DNS 查询并实现低延迟的加密验证与过滤。",
+      "one_liner": "提出 DIANA-MOVE 框架，利用 eBPF 和 eXpress Data Path (XDP) 实现 DNS 检查节点的威胁响应式动态重定位。",
+      "pdf_url": "https://bexfordpublishing.co.uk/journals/bjcr/articles/BEX_OCT_26_307/download",
+      "pub_status": "已发表",
+      "published_at": "2026-12-10",
+      "relevant": true,
+      "score": 4,
+      "source": "OpenAlex",
+      "summarized": true,
+      "summary_model": "gemini-3.5-flash-lite",
+      "tags": [
+        "ebpf",
+        "xdp",
+        "af_xdp",
+        "moving_target_defense"
+      ],
+      "title": "Digital Infrastructure And Adversarial Network Abuse – Dynamic Node Relocation & Multi-Objective Migration Engine (DIANA-MOVE)",
+      "title_norm": "digitalinfrastructureandadversarialnetworkabusedynamicnoderelocationmultiobjectivemigrationenginedianamove",
+      "topic": "net-obs",
+      "uid": "doi:10.67693/bjcr-ed5e8wk5",
+      "url": "https://doi.org/10.67693/bjcr-ed5e8wk5",
+      "venue": "British Journal of Contemporary Research",
+      "venue_type": "学术期刊"
+    },
+    "doi:10.67693/bjcr-ee96hdvb": {
+      "abstract": "Static vulnerability management pipelines rely heavily on context-free severity metrics such as the Common Vulnerability Scoring System (CVSS), generating high false-positive remediation backlogs and operational downtime risks when patches are applied indiscriminately. In this paper, we present VALKYRIE, an autonomous, closed-loop framework for runtime vulnerability triage and traffic-aware remediation. VALKYRIE couples passive package and Software Bill of Materials (SBOM) correlation with kernel-level runtime observability via an Epistemic Sifting Engine adapted from the C.H.A.R.L.E.S. resilience model. Using eBPF probes (valkyrie_probe.c) and a user-space correlation loader (valkyrie_loader.py), VALKYRIE verifies symbol execution reachability and socket network exposure prior to scheduling remediation, collapsing non-exploitable static alerts by 85% in controlled testbed benchmarks with sub-millisecond kernel telemetry overhead. When an actively reachable breach exceeds the critical epistemic threshold (demonstrated via fault injection on curl CVE-2026-1120 at Rep = 9.78), the Yield-Resilient Remediation Orchestrator (valkyrie_diana_hook.py) executes a four-stage DIANA-MOVE state migration utilizing eXpress Data Path (XDP) XSKMAP socket redirection and Linux namespace isolation. We establish formal tail-probability drainage bounds under an M/M/1 ingress approximation and prove positive recurrence via a Foster-Lyapunov drift criterion under explicit arrival and service rate assumptions, while delineating the boundary between our prototype testbed validation and full-scale multi-host production deployment.",
+      "arxiv_id": "",
+      "authors": [
+        "Ishma Deshmukh Britton"
+      ],
+      "batch_date": "2026-12-23",
+      "categories": [],
+      "ccf_rank": "",
+      "code_urls": [],
+      "comment": "",
+      "doi": "10.67693/bjcr-ee96hdvb",
+      "ingested_at": "2026-12-23T14:15:24Z",
+      "ingested_at_bjt": "2026年12月23日 星期三 22:15:24 (UTC+8)",
+      "institutions": [
+        "BCS — The Chartered Institute for IT",
+        "Savitribai Phule Pune University"
+      ],
+      "kind": "paper",
+      "method_summary": "通过 eBPF 探针验证符号执行可达性与网络暴露面，并在发现威胁时利用 XDP 和命名空间隔离进行状态迁移。实验表明该方法能显著减少静态警报并保持低开销。",
+      "one_liner": "提出 VALKYRIE 框架，利用 eBPF 探针和 XDP 套接字重定向实现运行时漏洞分类与流量无感知的修复编排。",
+      "pdf_url": "https://bexfordpublishing.co.uk/journals/bjcr/articles/BEX_NOV_26_321/download",
+      "pub_status": "已发表",
+      "published_at": "2026-12-10",
+      "relevant": true,
+      "score": 4,
+      "source": "OpenAlex",
+      "summarized": true,
+      "summary_model": "gemini-3.5-flash-lite",
+      "tags": [
+        "ebpf",
+        "xdp",
+        "runtime_security",
+        "vulnerability_triage"
+      ],
+      "title": "Vulnerability Analytics, Lifecycle- Knowledge, & Yield- Resilient Inspection Engine (VALKYRIE) Epistemic- Driven Autonomous Vulnerability Triage and Homeostatic Zero- Downtown Remediation",
+      "title_norm": "vulnerabilityanalyticslifecycleknowledgeyieldresilientinspectionenginevalkyrieepistemicdrivenautonomousvulnerabilitytriageandhomeostaticzerodowntownremediation",
+      "topic": "verify-sec",
+      "uid": "doi:10.67693/bjcr-ee96hdvb",
+      "url": "https://doi.org/10.67693/bjcr-ee96hdvb",
+      "venue": "British Journal of Contemporary Research",
+      "venue_type": "学术期刊"
+    },
     "doi:10.70237/jafrisci.2026.v3.i8.12": {
       "abstract": "Les systèmes distribués modernes s’appuient sur des architectures à microservices, des conteneurs et des infrastructures cloud natives, offrant modularité et évolutivité, mais rendant l’analyse des performances et l’identification des causes profondes des anomalies plus complexes. Les solutions actuelles d’observabilité restent fragmentées : le traçage distribué suit les interactions entre services, tandis que le traçage noyau fournit une visibilité sur les événements internes du système d’exploitation, sans intégration efficace entre ces différentes sources. Cette recherche propose un modèle de contexte d’exécution multi-couches, Cross-Layer Execution Context Model (CLECM), ainsi qu’un algorithme de reconstruction, Cross-Layer Trace Context Reconstruction (CLTCR). L’approche reconstruit automatiquement les contextes d’exécution des requêtes distribuées en corrélant les informations des couches applicative, conteneur, processus, thread et noyau. Les traces issues d’OpenTelemetry et de Jaeger sont combinées aux événements système collectés par LTTng et eBPF grâce à des mécanismes de corrélation temporelle, structurelle et contextuelle, produisant des graphes unifiés de contexte d’exécution. L’évaluation, réalisée sur une plateforme de microservices cloud native dans plusieurs scénarios (fonctionnement normal, contentions processeur, réseau, disque et anomalies combinées), montre que cette reconstruction améliore la complétude des contextes observés, renforce l’observabilité et facilite l’identification des causes profondes, tout en maintenant une surcharge compatible avec les exigences des systèmes distribués modernes.",
       "arxiv_id": "",
@@ -10972,7 +11171,7 @@
       "venue_type": "学术会议"
     },
     "doi:10.7282/00000729": {
-      "abstract": "Modern website fingerprinting (WF) classifiers can infer the websites users visit with high accuracy. Recent work argues that WF defenses belong in the host network stack, below the browser. We argue that kernel network traffic control approaches are insufficient because these mechanisms only transform packets the application already sends via pads and delays. They do not transmit when the application is quiet so bursts and idle gaps can still be learned by a machine learning classifier. Constant-rate defenses such as BuFLO and Tamaraw avoid many gaps, but defend individual page loads and must detect where pages begin and end, an assumption incompatible with the modern web and seamless WF attacks. In addition, inter-page gaps remain visible. Our approach instead maintains an application-independent circuit: a fixed-size, fixed-rate channel held for the entire session, with authenticated chaff filling idle slots and no notion of page boundaries. We realized privacy enhancing circuits with two implementations: EERS, an in-kernel eBPF system that pads and paces packets with a strict leaky-bucket scheduler, and VERS, a user-space VPN tunnel that maintains the circuit. We found that against an adaptive classifier, packet-triggered shaping alone reduces accuracy only from 93.2% to 85.8% even with sizes and gaps both normalized, whereas our circuit approach reduces it to a 5.0% ran...",
+      "abstract": "Modern website fingerprinting (WF) classifiers can infer the websites users visit with high accuracy. Recent work argues that WF defenses belong in the host network stack, below the browser. We argue that kernel network traffic control approaches are insufficient because these mechanisms only transform packets the application already sends via pads and delays. They do not transmit when the application is quiet so bursts and idle gaps can still be learned by a machine learning classifier. Constant-rate defenses such as BuFLO and Tamaraw avoid many gaps, but defend individual page loads and must detect where pages begin and end, an assumption incompatible with the modern web and seamless WF attacks. In addition, inter-page gaps remain visible. Our approach instead maintains an application-independent circuit: a fixed-size, fixed-rate channel held for the entire session, with authenticated chaff filling idle slots and no notion of page boundaries. We realized privacy enhancing circuits with two implementations: EERS, an in-kernel eBPF system that pads and paces packets with a strict leaky-bucket scheduler, and VERS, a user-space VPN tunnel that maintains the circuit. We found that against an adaptive classifier, packet-triggered shaping alone reduces accuracy only from 93.2% to 85.8% even with sizes and gaps both normalized, whereas our circuit approach reduces it to a 5.0% random-guessing baseline across 20 websites. We measured the circuit's cost as a workload-independent 24 Mbps per direction, enough for two or three protected streams on a median U.S. uplink. We conclude that the open problem in WF defense is no longer how to perturb packets, but when to activate a circuit, at what rate, and how to share its cover traffic.",
       "arxiv_id": "2612.15765",
       "authors": [
         "Dheekshith Mekala",
@@ -11655,8 +11854,8 @@
       "venue_type": "USENIX 会议"
     }
   },
-  "last_batch_id": "2026-08",
-  "last_fetch_bjt": "2026年12月23日 星期三 22:05:34 (UTC+8)",
+  "last_batch_id": "2026-12-23",
+  "last_fetch_bjt": "2026年12月23日 星期三 22:15:24 (UTC+8)",
   "last_fetch_errors": [],
   "version": 2
 }
