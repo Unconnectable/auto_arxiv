@@ -55,23 +55,33 @@ def build_jobs(cfg: dict[str, Any], seen: dict[str, Any], force: bool) -> list[d
 
 
 def retry_fallback_batches(cfg: dict[str, Any], seen: dict[str, Any]) -> bool:
-    """Re-summarize batches that previously fell back to rule metadata (model == '')."""
+    """Re-summarize batches that previously fell back to rule metadata or had unsummarized chunks."""
     if not os.environ.get("GEMINI_API_KEY", "").strip():
         return False
     batches_meta: dict[str, dict[str, Any]] = seen.get("batches", {})
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
     changed = False
 
-    for bid, meta in sorted(batches_meta.items()):
-        if meta.get("model"):
-            continue
-        batch_items = [it for it in items_map.values() if it.get("batch_date") == bid]
+    all_bids = sorted(set(batches_meta.keys()) | {it.get("batch_date") for it in items_map.values() if it.get("batch_date")})
+    for bid in all_bids:
+        meta = batches_meta.get(bid, {})
+        batch_items = [
+            it for it in items_map.values()
+            if it.get("batch_date") == bid and not digest.is_excluded_item(it)
+        ]
         if not batch_items:
             continue
-        print(f"[INFO] 检测到 {bid} 上次降级未出 AI 摘要，自动补跑 Gemini 摘要...", flush=True)
+        unsummarized = [it for it in batch_items if not it.get("summarized", False)]
+        needs_full_retry = not meta.get("model")
+        if not needs_full_retry and not unsummarized:
+            continue
+        if needs_full_retry:
+            print(f"[INFO] 检测到 {bid} 上次降级未出 AI 摘要, 自动补跑 Gemini 摘要...", flush=True)
+            for it in batch_items:
+                it["summarized"] = False
+        else:
+            print(f"[INFO] 检测到 {bid} 存在 {len(unsummarized)} 条未完成摘要条目, 自动续跑 Gemini 摘要...", flush=True)
         b_start = time.time()
-        for it in batch_items:
-            it["summarized"] = False
         if digest.process_pending_batch(cfg, seen, bid, batch_start_ts=b_start):
             changed = True
             fetch.save_seen(seen)
@@ -133,10 +143,10 @@ def main() -> int:
             if digest.process_pending_batch(cfg, seen, batch_id, errors=errs, batch_start_ts=b_start):
                 changed = True
                 fetch.save_seen(seen)
-        elif job.get("month") or job.get("from_date"):
+        elif (job.get("month") or job.get("from_date")) and not errs:
             seen.setdefault("batches", {}).setdefault(
                 batch_id,
-                {"updated_bjt": fetch.format_bjt(fetch.utc_now()), "model": "", "overview": "", "keywords": []},
+                {"updated_bjt": fetch.format_bjt(fetch.utc_now()), "model": "empty", "overview": "", "keywords": []},
             )
             fetch.save_seen(seen)
 

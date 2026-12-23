@@ -9,16 +9,18 @@
 ### 1. CCF 分级体系
 
 - **CCF-A**: 中国计算机学会推荐的顶级国际会议与期刊, 代表系统, 网络, 安全与数据库领域的最高同行评审水准.
-  - 操作系统与体系结构顶会: SOSP, OSDI, ASPLOS, EuroSys, USENIX ATC, FAST, ISCA, MICRO, HPCA, PLDI, POPL
-  - 计算机网络顶会: SIGCOMM, NSDI, INFOCOM
+  - 操作系统与体系结构顶会: SOSP, OSDI, ASPLOS, EuroSys, USENIX ATC, FAST, ISCA, MICRO, HPCA, PPoPP, SC, RTSS, DAC
+  - 软件工程与程序设计语言顶会: ICSE, FSE, ASE, OOPSLA, PLDI, POPL, ISSTA
+  - 计算机网络顶会: SIGCOMM, NSDI, INFOCOM, WWW
   - 网络与系统安全顶会: IEEE S&P, USENIX Security, ACM CCS, NDSS
   - 数据库顶会: SIGMOD, VLDB, ICDE
-  - 顶级期刊: ACM TOCS, ACM TOS, IEEE/ACM TON, IEEE JSAC, IEEE TDSC, IEEE TIFS, IEEE TC, IEEE TPDS, IEEE TSE
+  - 顶级期刊: ACM TOCS, ACM TOS, ACM TACO, IEEE/ACM TON, IEEE JSAC, IEEE TDSC, IEEE TIFS, IEEE TC, IEEE TPDS, IEEE TSE
 - **CCF-B**: 领域内高水平国际会议与重要期刊, 工程落地与细分方向研究非常密集.
-  - 代表会议: CoNEXT, IMC, ICNP, SoCC, Middleware, VEE, SYSTOR, RAID, ACSAC, ESORICS, DSN, LCTES, CGO, ICDCS, IPDPS
-  - 代表期刊: IEEE Transactions on Cloud Computing (TCC), Computer Networks, Computers & Security, IEEE TMC, ACM TECS
+  - 代表会议: CoNEXT, IMC, ICNP, SoCC, Middleware, VEE, SYSTOR, HPDC, ICS, PACT, RAID, ACSAC, ESORICS, EuroS&P, DSN, LCTES, CGO, ICDCS, IPDPS, SRDS
+  - 代表期刊: IEEE Transactions on Cloud Computing (TCC), Computer Networks, Computers & Security, IEEE TMC, ACM TECS, ACM TOIT
 - **CCF-C 与前沿 Workshop**: 细分领域会议或顶会同期研讨会, 往往最早出现新方向与早期系统原型.
-  - 代表会议与研讨会: ICDCN, APNet, HotNets, HotOS, HotStorage, NOMS, LCN, SIGCOMM eBPF Workshop
+  - 代表会议与研讨会: ICDCN, ISPASS, WCNC, APNet, HotNets, HotOS, HotStorage, NOMS, LCN, SIGCOMM eBPF Workshop
+  - 代表期刊: IEEE TNSM, Journal of Network and Computer Applications
 
 ### 2. 出版商与载体类型
 

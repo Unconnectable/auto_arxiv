@@ -40,9 +40,39 @@ TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
 ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf)/([0-9]{4}\.[0-9]{4,5}|[a-z\-]+/[0-9]{7})(?:v\d+)?", re.I)
 CODE_URL_RE = re.compile(
-    r"https?://(?:github\.com|gitlab\.com|codeberg\.org|bitbucket\.org|zenodo\.org)/[A-Za-z0-9_.\-/]+",
+    r"https?://(?:github\.com|gitlab\.com|codeberg\.org|bitbucket\.org)/[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-/]+",
     re.I,
 )
+ARTIFACT_TITLE_RE = re.compile(
+    r"^(?:artifact\s+for|replications?\s+for|replication\s+package|experimental\s+dataset|supplementary\s+material)\b|\bartifact\s+for\s+paper\b",
+    re.I,
+)
+EXCLUDED_WORK_TYPES = {"dataset", "software", "dissertation", "paratext", "erratum", "retraction"}
+
+
+def normalize_venue_name(venue: str) -> str:
+    v = clean_text(venue)
+    if not v:
+        return ""
+    m = re.match(r"^(.+?)\s*\(([^()]+)\)$", v)
+    if m and m.group(1).strip().lower() == m.group(2).strip().lower():
+        return m.group(1).strip()
+    return v
+
+
+def is_excluded_artifact(title: str = "", venue: str = "", doi: str = "", work_type: str = "") -> bool:
+    wt = (work_type or "").lower().strip()
+    if wt in EXCLUDED_WORK_TYPES:
+        return True
+    vlow = (venue or "").lower()
+    dlow = (doi or "").lower()
+    if "zenodo" in vlow or dlow.startswith("10.5281/zenodo."):
+        return True
+    if "figshare" in vlow or dlow.startswith("10.6084/"):
+        return True
+    if title and ARTIFACT_TITLE_RE.search(title):
+        return True
+    return False
 
 
 def utc_now() -> datetime:
@@ -158,7 +188,22 @@ def http_get(
         except urllib.error.HTTPError as err:
             last_err = err
             if err.code == 429 and attempt < max_attempts - 1:
-                time.sleep(5 * (attempt + 1))
+                retry_after = 0
+                hdr_ra = err.headers.get("Retry-After") if err.headers else None
+                if hdr_ra and hdr_ra.strip().isdigit():
+                    retry_after = int(hdr_ra.strip())
+                else:
+                    try:
+                        body_txt = err.read().decode("utf-8", "replace")
+                        parsed_err = json.loads(body_txt)
+                        if isinstance(parsed_err, dict) and parsed_err.get("retryAfter"):
+                            retry_after = int(parsed_err["retryAfter"])
+                    except Exception:  # noqa: BLE001
+                        pass
+                wait = min(22, max(5 * (attempt + 1), retry_after + 1 if retry_after > 0 else 0))
+                host = urllib.parse.urlparse(url).netloc
+                print(f"[WARN] HTTP 429 on {host}, retrying in {wait}s...", file=sys.stderr, flush=True)
+                time.sleep(wait)
                 continue
             if err.code in {500, 502, 503, 504} and attempt < retries:
                 time.sleep(2 * (attempt + 1))
@@ -201,10 +246,15 @@ def reconstruct_openalex_abstract(inv_index: dict[str, list[int]] | None) -> str
     return clean_text(" ".join(pos_to_word[i] for i in sorted(pos_to_word)))
 
 
-ACCEPTED_RE = re.compile(
-    r"\b(?:accepted(?:\s+(?:at|by|for|to|in))?|to appear(?:\s+in)?|will appear(?:\s+in)?|published\s+in|in\s+proceedings\s+of)\b",
+UNDER_REVIEW_RE = re.compile(
+    r"\b(?:under\s+review|submitted\s+to|in\s+submission|in\s+review)\b",
     re.I,
 )
+ACCEPTED_RE = re.compile(
+    r"\b(?:accepted(?:\s+(?:at|by|for|to|in))?|to\s+appear(?:\s+in|\s+at)?|will\s+appear(?:\s+in|\s+at)?|appears?\s+in|published\s+(?:in|at)|in\s+proceedings\s+of|camera[\s\-]?ready)\b",
+    re.I,
+)
+YEAR_TOKEN_RE = re.compile(r"(?:\b20[2-3]\d\b|'\d{2}\b)")
 
 
 def detect_ccf_rank(text: str, ccf_cfg: dict[str, list[str]]) -> str:
@@ -238,15 +288,19 @@ def detect_publisher_venue_type(item: dict[str, Any]) -> str:
 
     # Publisher detection via venue name or standard DOI prefix
     pub = ""
-    if "ieee/acm" in vlow:
+    if "acm/ieee" in vlow:
+        pub = "ACM/IEEE"
+    elif "ieee/acm" in vlow:
         pub = "IEEE/ACM"
-    elif "ieee" in vlow or doi.startswith("10.1109/"):
+    elif "ieee" in vlow or doi.startswith("10.1109/") or any(k in vlow for k in ("ispass", "infocom", "wcnc", "rtss", "ccnc")):
         pub = "IEEE"
     elif "usenix" in vlow or any(k in vlow for k in ("osdi", "nsdi", "fast", "usenix")):
         pub = "USENIX"
-    elif "acm" in vlow or doi.startswith("10.1145/") or any(k in vlow for k in ("sosp", "asplos", "sigcomm", "eurosys", "sigmod", "ccs", "conext", "icdcn")):
+    elif "acm" in vlow or doi.startswith("10.1145/") or any(
+        k in vlow for k in ("sosp", "asplos", "sigcomm", "eurosys", "sigmod", "ccs", "conext", "icdcn", "world wide web", "oopsla", "pldi", "popl", "issta", "cheops", "cug")
+    ):
         pub = "ACM"
-    elif "springer" in vlow or doi.startswith("10.1007/"):
+    elif "springer" in vlow or doi.startswith("10.1007/") or "lecture notes in computer science" in vlow:
         pub = "Springer"
     elif "elsevier" in vlow or doi.startswith("10.1016/"):
         pub = "Elsevier"
@@ -260,9 +314,14 @@ def detect_publisher_venue_type(item: dict[str, Any]) -> str:
             "infocom", "ccs", "ndss", "sigmod", "vldb", "icde",
             "conext", "icdcn", "imc", "icnp", "socc", "middleware",
             "atc", "fast", "raid", "acsac", "dsn", "icdcs", "ipdps",
+            "ispass", "wcnc", "icse", "fse", "ase", "oopsla", "www",
+            "issta", "hpdc", "pact", "rtss", "dac", "cheops", "cug",
+            "cnml", "hotnets", "hotos", "hotstorage", "apnet", "systor",
+            "vee", "lctes", "cgo", "srds", "esorics", "ccnc",
+            "lecture notes in computer science",
         )
     )
-    is_journal = any(w in vlow for w in ("transactions", "journal", "letters", "magazine", "review", "學刊", "논문지"))
+    is_journal = any(w in vlow for w in ("transactions", "journal", "jurnal", "letters", "magazine", "review", "學刊", "논문지"))
 
     if is_conf:
         return f"{pub} 会议".strip() if pub else "学术会议"
@@ -288,8 +347,10 @@ def classify_pub_status_and_ccf(item: dict[str, Any], ccf_cfg: dict[str, list[st
     if is_formal_venue(venue):
         return "已发表", detect_ccf_rank(venue, ccf_cfg), venue_type
 
-    if comment and ACCEPTED_RE.search(comment):
-        return "已录用", detect_ccf_rank(comment, ccf_cfg), venue_type
+    if comment and not UNDER_REVIEW_RE.search(comment):
+        comment_ccf = detect_ccf_rank(comment, ccf_cfg)
+        if ACCEPTED_RE.search(comment) or (comment_ccf and YEAR_TOKEN_RE.search(comment)):
+            return "已录用", comment_ccf, venue_type
 
     return "预印本", "", venue_type
 
@@ -431,7 +492,7 @@ def fetch_arxiv(
                 "categories": cats[:4],
                 "url": abs_url,
                 "pdf_url": pdf_url,
-                "code_urls": extract_code_urls(summary),
+                "code_urls": extract_code_urls(summary, comment),
                 "comment": comment,
                 "abstract": summary,
                 "require_anchor": True,
@@ -452,25 +513,38 @@ def fetch_openalex(
     search_terms = [s.strip() for s in cfg.get("search_terms", []) if s.strip()]
     if not search_terms:
         return [], None
-    per_page = max_override or int(cfg.get("per_page", 25))
+    per_page = max_override or int(cfg.get("per_page", 100))
     timeout = int(cfg.get("timeout", 25))
+    search_field = str(cfg.get("search_field", "title_and_abstract")).strip()
+    allowed_types = [str(t).strip() for t in (cfg.get("types") or []) if str(t).strip()]
     api_key = os.environ.get("OPENALEX_API_KEY", "").strip()
 
     from_str = start_dt.strftime("%Y-%m-%d")
     to_str = end_dt.strftime("%Y-%m-%d")
-    flt = f"from_publication_date:{from_str},to_publication_date:{to_str}" if is_historical else f"from_publication_date:{from_str}"
+    base_filters = [f"from_publication_date:{from_str}"]
+    if is_historical:
+        base_filters.append(f"to_publication_date:{to_str}")
+    if allowed_types:
+        base_filters.append(f"type:{'|'.join(allowed_types)}")
+    else:
+        base_filters.append("type:!dataset")
 
     items: list[dict[str, Any]] = []
     errors: list[str] = []
 
-    for term in search_terms:
+    for idx, term in enumerate(search_terms):
+        if idx > 0 and not api_key:
+            time.sleep(2.0)
         params: dict[str, Any] = {
-            "search": term,
-            "filter": flt,
             "sort": "publication_date:desc",
             "per-page": per_page,
             "select": "id,doi,title,publication_date,type,primary_location,best_oa_location,open_access,authorships,abstract_inverted_index",
         }
+        if search_field == "title_and_abstract":
+            params["filter"] = ",".join([f"title_and_abstract.search:{term}", *base_filters])
+        else:
+            params["search"] = term
+            params["filter"] = ",".join(base_filters)
         if api_key:
             params["api_key"] = api_key
         url = f"https://api.openalex.org/works?{urllib.parse.urlencode(params)}"
@@ -489,7 +563,7 @@ def fetch_openalex(
             doi = normalize_doi(work.get("doi"))
             prim = work.get("primary_location") or {}
             source_obj = prim.get("source") or {}
-            venue = clean_text(source_obj.get("display_name")) or "OpenAlex"
+            venue = normalize_venue_name(source_obj.get("display_name") or "") or "OpenAlex"
             landing = prim.get("landing_page_url") or ""
             oa_best = work.get("best_oa_location") or {}
             pdf_url = oa_best.get("pdf_url") or (work.get("open_access") or {}).get("oa_url") or ""
@@ -511,8 +585,7 @@ def fetch_openalex(
 
             abstract = reconstruct_openalex_abstract(work.get("abstract_inverted_index"))
             work_type = (work.get("type") or "").lower()
-            # Skip standalone dataset/code-archive artifacts (e.g. Zenodo replication packages)
-            if work_type == "dataset" or "zenodo" in venue.lower():
+            if is_excluded_artifact(title=title, venue=venue, doi=doi, work_type=work_type):
                 continue
             kind = "paper" if is_formal_venue(venue) else "preprint"
 
@@ -808,8 +881,14 @@ def run_fetch_window(
             old = seen_items[existing_uid]
             if it.get("institutions") and not old.get("institutions"):
                 old["institutions"] = it["institutions"]
-            if it.get("code_urls"):
-                old["code_urls"] = list(dict.fromkeys([*old.get("code_urls", []), *it["code_urls"]]))[:3]
+            if it.get("comment") and not old.get("comment"):
+                old["comment"] = it["comment"]
+            if len(it.get("abstract", "")) > len(old.get("abstract", "")):
+                old["abstract"] = clean_text(it["abstract"], max_len=2400)
+            extra_codes = extract_code_urls(it.get("comment", ""))
+            merged_codes = [*old.get("code_urls", []), *it.get("code_urls", []), *extra_codes]
+            if merged_codes:
+                old["code_urls"] = list(dict.fromkeys(merged_codes))[:3]
             if is_formal_venue(it.get("venue")) and not is_formal_venue(old.get("venue")):
                 old["previous_venue"] = old.get("venue") or old.get("source") or "preprint"
                 old["venue"] = it["venue"]
@@ -820,6 +899,8 @@ def run_fetch_window(
                 old["venue_updated_at"] = now_bjt
                 old["venue_update_batch"] = batch_id
                 update_count += 1
+            else:
+                old["pub_status"], old["ccf_rank"], old["venue_type"] = classify_pub_status_and_ccf(old, ccf_cfg)
             continue
 
         pub_status, ccf_rank, venue_type = classify_pub_status_and_ccf(it, ccf_cfg)
@@ -846,7 +927,7 @@ def run_fetch_window(
             "url": it["url"],
             "pdf_url": it["pdf_url"],
             "code_urls": it["code_urls"],
-            "abstract": clean_text(it["abstract"], max_len=1400),
+            "abstract": clean_text(it["abstract"], max_len=2400),
             "topic": it["topic"],
             "tags": it["tags"],
             "score": it["rule_score"],

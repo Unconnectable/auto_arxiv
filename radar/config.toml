@@ -31,6 +31,7 @@ anchor_terms = [
   "uBPF",
   "BPF-LSM",
   "BPF_LSM",
+  "TC-BPF",
   "BPF-DB",
   "BPF verifier",
   "BPF JIT",
@@ -67,6 +68,19 @@ top_venues = [
   "CoNEXT",
   "ATC",
   "IMC",
+  "WWW",
+  "ICSE",
+  "FSE",
+  "ASE",
+  "OOPSLA",
+  "ISSTA",
+  "RTSS",
+  "ISPASS",
+  "Transactions on Computer Systems",
+  "Transactions on Storage",
+  "Transactions on Networking",
+  "Transactions on Information Forensics",
+  "Transactions on Dependable and Secure",
 ]
 
 [gemini]
@@ -177,27 +191,31 @@ net-obs = [
 
 [arxiv]
 enabled = true
-max_results = 40
+max_results = 60
 timeout = 20
 queries = [
   "all:eBPF",
   "all:XDP",
+  "all:uXDP",
   "all:\"Berkeley Packet Filter\"",
   "all:sched_ext",
   "all:cache_ext",
   "all:gpu_ext",
+  "all:autonuma_ext",
   "all:bpf_fault",
+  "all:bpftime",
   "all:libbpf",
   "all:\"BPF verifier\"",
 ]
 
 [openalex]
 enabled = true
-per_page = 40
-timeout = 20
+per_page = 100
+timeout = 25
+search_field = "title_and_abstract"
+types = ["article", "preprint", "conference-paper"]
 search_terms = [
-  "eBPF",
-  "sched_ext OR cache_ext OR gpu_ext OR bpf_fault",
+  "(eBPF OR sched_ext OR cache_ext OR gpu_ext OR bpf_fault OR autonuma_ext OR bpftime OR uXDP)",
 ]
 
 [ccf]
@@ -218,6 +236,9 @@ A = [
   "NSDI",
   "Networked Systems Design and Implementation",
   "INFOCOM",
+  "WWW",
+  "International World Wide Web Conference",
+  "The Web Conference",
   "CCS",
   "Computer and Communications Security",
   "IEEE Symposium on Security and Privacy",
@@ -230,14 +251,29 @@ A = [
   "ICDE",
   "PLDI",
   "POPL",
+  "OOPSLA",
+  "Object-Oriented Programming Systems, Languages, and Applications",
+  "ICSE",
+  "International Conference on Software Engineering",
+  "FSE",
+  "Foundations of Software Engineering",
+  "ASE",
+  "Automated Software Engineering",
+  "ISSTA",
+  "International Symposium on Software Testing and Analysis",
   "ISCA",
   "MICRO",
   "HPCA",
   "PPoPP",
+  "RTSS",
+  "Real-Time Systems Symposium",
+  "Design Automation Conference",
+  "International Conference for High Performance Computing, Networking, Storage, and Analysis",
   "IEEE/ACM Transactions on Networking",
   "IEEE Journal on Selected Areas in Communications",
   "ACM Transactions on Computer Systems",
   "ACM Transactions on Storage",
+  "ACM Transactions on Architecture and Code Optimization",
   "IEEE Transactions on Dependable and Secure Computing",
   "IEEE Transactions on Information Forensics and Security",
   "IEEE Transactions on Computers",
@@ -256,29 +292,38 @@ B = [
   "Middleware",
   "VEE",
   "SYSTOR",
+  "HPDC",
+  "International Conference on Supercomputing",
+  "PACT",
+  "Parallel Architectures and Compilation Techniques",
   "RAID",
   "ACSAC",
   "ESORICS",
+  "EuroS&P",
+  "IEEE European Symposium on Security and Privacy",
   "DSN",
   "LCTES",
   "CGO",
   "ICDCS",
   "IPDPS",
   "SRDS",
-  "OOPSLA",
-  "ICSE",
-  "FSE",
-  "ASE",
   "IEEE Transactions on Cloud Computing",
   "Computer Networks",
   "Computers & Security",
   "IEEE Transactions on Mobile Computing",
   "ACM Transactions on Embedded Computing Systems",
+  "ACM Transactions on Internet Technology",
 ]
 
 C = [
   "ICDCN",
   "Distributed Computing and Networking",
+  "ISPASS",
+  "IEEE International Symposium on Performance Analysis of Systems and Software",
+  "WCNC",
+  "IEEE Wireless Communications and Networking Conference",
+  "IEEE Transactions on Network and Service Management",
+  "TNSM",
   "APNet",
   "HotNets",
   "HotOS",
