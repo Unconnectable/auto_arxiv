@@ -1,7 +1,19 @@
-[general]
-# Default lookback window in days when --days is not specified
+[schedule]
+# 定时自动运行（或所有历史月份都已抓完）时的默认回溯天数
 default_days = 14
 
+# 配置要批量抓取的历史月份（YYYY-MM）；提交推送后会在单次 CI 里一次抓完，已抓过的期号会自动跳过不重复消耗额度
+# 测试完想关掉历史回溯，改成 months = [] 即可
+months = [
+  "2026-01",
+  "2026-02",
+  "2026-03",
+]
+
+# 也支持自定义日期段，格式: [["2026-04-01", "2026-04-15"]]
+ranges = []
+
+[general]
 # Strong eBPF anchor terms (word-boundary matched, case-insensitive)
 anchor_terms = [
   "eBPF",
@@ -60,12 +72,13 @@ top_venues = [
 [gemini]
 # Ordered fallback list of Gemini REST API model IDs (Free Tier compatible)
 models = [
-  "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
   "gemini-2.5-flash",
 ]
-batch_size = 10
-timeout = 60
+# Single-call batch size (<=15 items merges per-item summary + overview into 1 API call)
+batch_size = 15
+timeout = 45
 
 [buckets]
 ai-ebpf = [
@@ -181,7 +194,7 @@ queries = [
 [openalex]
 enabled = true
 per_page = 25
-timeout = 25
+timeout = 20
 search_terms = [
   "eBPF",
   "sched_ext OR cache_ext OR gpu_ext OR bpf_fault",
@@ -192,7 +205,7 @@ name = "eBPF.io Blog"
 url = "https://ebpf.io/blog/rss.xml"
 kind = "blog"
 require_anchor = false
-timeout = 12
+timeout = 10
 enabled = true
 
 [[rss]]
@@ -200,6 +213,7 @@ name = "Cloudflare eBPF"
 url = "https://blog.cloudflare.com/tag/ebpf/rss/"
 kind = "blog"
 require_anchor = false
+timeout = 10
 enabled = true
 
 [[rss]]
@@ -207,6 +221,7 @@ name = "Paul Chaignon"
 url = "https://pchaigno.github.io/feed.xml"
 kind = "blog"
 require_anchor = false
+timeout = 10
 enabled = true
 
 [[rss]]
@@ -214,6 +229,7 @@ name = "Cilium Blog"
 url = "https://cilium.io/blog/rss.xml"
 kind = "blog"
 require_anchor = true
+timeout = 10
 enabled = true
 
 [[rss]]
@@ -221,4 +237,5 @@ name = "LWN.net"
 url = "https://lwn.net/headlines/rss"
 kind = "news"
 require_anchor = true
+timeout = 10
 enabled = true

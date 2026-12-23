@@ -1,4 +1,19 @@
 {
+  "batches": {
+    "2026-12-23": {
+      "keywords": [
+        "gpu_ext",
+        "BPF arenas",
+        "Vero",
+        "VEX",
+        "ePass",
+        "Advaita"
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "overview": "本期收录的 eBPF 相关研究聚焦于内核扩展、安全验证以及网络可观测性等核心领域。代表性工作涵盖了利用 eBPF 实现操作系统级 GPU 资源管理、可编程报文调度、eBPF 验证器与安全性增强，以及云原生环境下的流量防护与性能测量。整体展现了 eBPF 技术在系统演进、安全审计和高效网络处理中的深度应用。",
+      "updated_bjt": "2026年12月23日 星期三 14:00:54 (UTC+8)"
+    }
+  },
   "items": {
     "arxiv:2612.22614": {
       "abstract": "AI coding agents turn a user's goal into commands, file edits, and job submissions. They have thus become users of shared computer systems, which were designed for humans working at a terminal. A human's pace kept repeated operations on these systems cheap, but agents work much faster. We define the agent tax as the extra load that an agent puts on a shared system beyond what its task requires. We measured the agent tax on a production high-performance computing cluster by joining 26 days of eBPF traces from all eight login nodes with Slurm accounting records. During this period, 33% of login-node users ran an agent, and jobs submitted by agents used 41% of the cluster's GPU-hours. We find that agents add load to every shared component, mostly through operations that were cheap at a human's pace. Agents leave idle sessions holding DRAM on shared hosts, poll the scheduler for job status, repeatedly scan shared storage, request more resources than their jobs use, and repeat mistakes that were already fixed. For example, per active user-day, agents query the scheduler 18 times as often as humans and scan shared storage 41 times as often. These behaviors follow from how agents work, so they are likely to appear on other shared systems as well. Agents can also respond to messages immediately, so a shared system can negotiate with them. We outline a scheduler agent that uses past...",
@@ -39,7 +54,7 @@
       ],
       "title": "AgentTax: Understanding AI Coding Agents as an Emerged Systems Workload",
       "title_norm": "agenttaxunderstandingaicodingagentsasanemergedsystemsworkload",
-      "topic": "net-obs",
+      "topic": "ai-ebpf",
       "uid": "arxiv:2612.22614",
       "url": "https://arxiv.org/abs/2612.22614",
       "venue": "arXiv"
@@ -293,7 +308,7 @@
       ],
       "title": "Safe and Programmable OS-Level GPU Resource Management with eBPF",
       "title_norm": "safeandprogrammableoslevelgpuresourcemanagementwithebpf",
-      "topic": "kernel-ext",
+      "topic": "ai-ebpf",
       "uid": "doi:10.1145/3845814.3850045",
       "url": "https://doi.org/10.1145/3845814.3850045",
       "venue": "International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)"
@@ -382,7 +397,7 @@
       ],
       "title": "From Specification to Kernel Commit: Verified Code Generation on Real-World Systems",
       "title_norm": "fromspecificationtokernelcommitverifiedcodegenerationonrealworldsystems",
-      "topic": "verify-sec",
+      "topic": "ai-ebpf",
       "uid": "doi:10.1145/3845814.3850060",
       "url": "https://doi.org/10.1145/3845814.3850060",
       "venue": "International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)"
@@ -507,7 +522,7 @@
       ],
       "title": "zapOS: A Framework for OS Evolution",
       "title_norm": "zaposaframeworkforosevolution",
-      "topic": "kernel-ext",
+      "topic": "ai-ebpf",
       "uid": "doi:10.48550/arxiv.2612.26896",
       "url": "https://arxiv.org/abs/2612.26896",
       "venue": "arXiv"
@@ -662,7 +677,7 @@
       ],
       "title": "Tell the Kernel, Don't Bypass It: code and data",
       "title_norm": "tellthekerneldontbypassitcodeanddata",
-      "topic": "kernel-ext",
+      "topic": "ai-ebpf",
       "uid": "doi:10.5281/zenodo.25504174",
       "url": "https://doi.org/10.5281/zenodo.25504174",
       "venue": "Zenodo (CERN European Organization for Nuclear Research)"

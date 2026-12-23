@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Generate concise Chinese summaries via Gemini API and build archive/ + CATALOG.md.
+"""Generate AI-Daily style Chinese eBPF reports (daily/<batch>.md + LATEST.md) and update README index.
 
 - Pure Python 3.11+ standard library (zero pip dependencies).
 - Automatically tries configured Gemini Free-Tier model IDs with fallback discovery.
-- Gracefully falls back to rule-based categorization + cleaned abstract if GEMINI_API_KEY
-  is not configured or temporarily unavailable.
+- Gracefully falls back to rule-based metadata if GEMINI_API_KEY is unset or unavailable.
 """
 
 from __future__ import annotations
@@ -25,8 +24,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "radar" / "config.toml"
 SEEN_PATH = ROOT / "radar" / "seen.json"
-ARCHIVE_DIR = ROOT / "archive"
-CATALOG_PATH = ROOT / "CATALOG.md"
+DAILY_DIR = ROOT / "daily"
+LATEST_PATH = ROOT / "LATEST.md"
+README_PATH = ROOT / "README.md"
 
 BJT = timezone(timedelta(hours=8))
 CN_WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
@@ -61,7 +61,7 @@ def format_bjt(dt: datetime) -> str:
 def load_seen() -> dict[str, Any]:
     if SEEN_PATH.exists():
         return json.loads(SEEN_PATH.read_text(encoding="utf-8"))
-    return {"version": 2, "items": {}}
+    return {"version": 2, "items": {}, "batches": {}}
 
 
 def save_seen(seen: dict[str, Any]) -> None:
@@ -85,7 +85,6 @@ def discover_flash_models(api_key: str, timeout: int) -> list[str]:
         name = (m.get("name") or "").removeprefix("models/")
         if "generateContent" in methods and "flash" in name.lower() and "image" not in name.lower() and "audio" not in name.lower():
             discovered.append(name)
-    # Prefer newer versions first
     discovered.sort(reverse=True)
     return discovered[:5]
 
@@ -163,9 +162,13 @@ def summarize_batch_with_gemini(
     models: list[str],
     batch_size: int,
     timeout: int,
-) -> tuple[str, str]:
-    """Enrich items in-place via Gemini API; returns (model_used, batch_overview_zh)."""
+) -> tuple[str, str, list[str]]:
+    """Enrich items in-place via Gemini API; single-call fast path when len(items) <= batch_size."""
     model_used = ""
+    overview = ""
+    keywords: list[str] = []
+    single_call = len(items) <= batch_size
+
     for start in range(0, len(items), batch_size):
         chunk = items[start : start + batch_size]
         compact_input = [
@@ -175,28 +178,52 @@ def summarize_batch_with_gemini(
                 "venue": it.get("venue") or it.get("source"),
                 "kind": it.get("kind", "paper"),
                 "published_at": it.get("published_at", ""),
-                "abstract": (it.get("abstract") or "")[:900],
+                "abstract": (it.get("abstract") or "")[:750],
             }
             for it in chunk
         ]
-        prompt = (
-            "你是系统软件与 eBPF 领域的技术编辑。请严格依据提供的标题、出处和摘要，"
-            "为每条条目输出客观、简洁的中文元数据与简介，不要编造原文未给出的数字或结论。\n"
-            "返回一个 JSON 数组，每个元素必须包含以下字段：\n"
+        item_spec = (
             '- "uid": 原样返回输入中的 uid\n'
             '- "relevant": 布尔值，是否真正与 eBPF / XDP / 内核扩展 / 相关系统安全观测有关（排除无关缩写碰撞）\n'
-            '- "topic": 四选一："ai-ebpf" | "kernel-ext" | "verify-sec" | "net-obs"\n'
+            '- "topic": 严格按以下定义四选一：\n'
+            '  * "ai-ebpf": 凡涉及 AI / LLM / GPU / CUDA / AI Agent 沙箱安全 / 智能体策略搜索 / 用 LLM 生成或验证 eBPF 的工作，优先归此类\n'
+            '  * "kernel-ext": 非 AI 主导的内核子系统扩展（sched_ext / cache_ext / autonuma_ext / bpf_fault / io_uring / 内核存储与数据库）\n'
+            '  * "verify-sec": eBPF Verifier / 形式化验证 / JIT 安全 / 溯源安全 / 恶意软件检测 / 故障注入 / TEE 隔离\n'
+            '  * "net-obs": 网络（XDP / TC / 5G / DDoS / 报文调度）、可观测与插桩（Profiling / OTel / TLS 追踪）、DPU / Windows / Wasm\n'
             '- "score": 1 到 5 的整数（5=顶会重磅/里程碑，4=高价值值得精读，3=有参考价值，1-2=边缘）\n'
-            '- "tags": 2 到 4 个简洁英文/中英文技术标签或新系统名（如 ["gpu_ext", "GPU", "struct_ops"]）\n'
+            '- "tags": 2 到 4 个简洁技术标签或新系统名（如 ["gpu_ext", "GPU", "struct_ops"]）\n'
             '- "one_liner": 不超过 45 字的一句话中文定位（说明解决什么问题）\n'
-            '- "method_summary": 2 句以内的客观中文简介（说明核心方法与原文提到的主要结果）\n\n'
-            f"输入数据：\n{json.dumps(compact_input, ensure_ascii=False)}"
+            '- "method_summary": 2 句以内的客观中文简介（说明核心方法与原文提到的主要结果）\n'
         )
+        if single_call:
+            prompt = (
+                "你是系统软件与 eBPF 领域的技术编辑。请严格依据提供的标题、出处和摘要，不要编造原文未给出的数字。\n"
+                "返回一个 JSON 对象，格式为：\n"
+                '{"overview": "3 到 4 句客观简洁的中文导读，概括本期主要技术方向与代表系统", '
+                '"highlights": ["3 到 6 个本期核心系统名或技术关键词"], '
+                '"items": [ ...每条输入对应的对象... ]}\n'
+                f"items 中每个对象必须包含：\n{item_spec}\n"
+                f"输入数据：\n{json.dumps(compact_input, ensure_ascii=False)}"
+            )
+        else:
+            prompt = (
+                "你是系统软件与 eBPF 领域的技术编辑。请严格依据提供的标题、出处和摘要，不要编造原文未给出的数字。\n"
+                f"返回一个 JSON 数组，每个元素必须包含：\n{item_spec}\n"
+                f"输入数据：\n{json.dumps(compact_input, ensure_ascii=False)}"
+            )
+
         result, used = call_gemini_json(prompt, api_key, models, timeout=timeout)
-        if not isinstance(result, list):
+        if single_call and isinstance(result, dict):
+            overview = str(result.get("overview", "")).strip()
+            keywords = [str(x).strip() for x in (result.get("highlights") or []) if str(x).strip()][:6]
+            entries = result.get("items")
+        else:
+            entries = result
+
+        if not isinstance(entries, list):
             continue
         model_used = used or model_used
-        by_uid = {entry.get("uid"): entry for entry in result if isinstance(entry, dict)}
+        by_uid = {entry.get("uid"): entry for entry in entries if isinstance(entry, dict)}
         for it in chunk:
             ai = by_uid.get(it["uid"])
             if not ai:
@@ -216,12 +243,10 @@ def summarize_batch_with_gemini(
             it["method_summary"] = str(ai.get("method_summary", "")).strip()
             it["summary_model"] = used
         if start + batch_size < len(items):
-            time.sleep(1.5)
+            time.sleep(1.0)
 
-    # Generate concise batch hotspot overview (1 lightweight call)
     relevant_items = [it for it in items if it.get("relevant", True)]
-    overview = ""
-    if model_used and relevant_items:
+    if model_used and relevant_items and not overview:
         brief_list = [
             {
                 "title": it["title"],
@@ -240,14 +265,10 @@ def summarize_batch_with_gemini(
         )
         ov_res, _ = call_gemini_json(ov_prompt, api_key, [model_used, *models], timeout=timeout)
         if isinstance(ov_res, dict):
-            ov_text = str(ov_res.get("overview", "")).strip()
-            hl = [str(x).strip() for x in (ov_res.get("highlights") or []) if str(x).strip()]
-            if ov_text:
-                overview = ov_text
-                if hl:
-                    overview += "\n\n**本期关键词**：" + " / ".join(f"`{h}`" for h in hl[:6])
+            overview = str(ov_res.get("overview", "")).strip()
+            keywords = [str(x).strip() for x in (ov_res.get("highlights") or []) if str(x).strip()][:6]
 
-    return model_used, overview
+    return model_used, overview, keywords
 
 
 def format_links(it: dict[str, Any]) -> str:
@@ -273,32 +294,40 @@ def format_authors_inst(it: dict[str, Any]) -> str:
     return " | ".join(parts)
 
 
-def render_archive_page(
-    batch_date: str,
+def render_daily_page(
+    batch_id: str,
     now_bjt: str,
     items: list[dict[str, Any]],
     updates: list[dict[str, Any]],
     model_used: str,
     overview: str,
+    keywords: list[str],
     errors: list[str],
+    is_latest: bool = False,
 ) -> str:
     relevant = [it for it in items if it.get("relevant", True)]
     relevant.sort(key=lambda x: (x.get("score", 0), x.get("published_at", "")), reverse=True)
     filtered_out = len(items) - len(relevant)
 
+    readme_link = "./README.md" if is_latest else "../README.md"
+    daily_link = f"./daily/{batch_id}.md" if is_latest else f"./{batch_id}.md"
+    title = f"最新一期 eBPF 日报（{batch_id}）" if is_latest else f"eBPF 日报 — {batch_id}"
+
     lines = [
-        f"# eBPF 论文与技术动态 — {batch_date}",
+        f"# {title}",
         "",
-        f"- **收录时间（北京时间）**：{now_bjt}",
+        f"- **更新时间（北京时间）**：{now_bjt}",
         f"- **本期收录**：{len(relevant)} 篇" + (f"（已过滤无关条目 {filtered_out} 条）" if filtered_out else ""),
         f"- **正式发表更新**：{len(updates)} 篇",
-        f"- **摘要模式**：`{model_used}`" if model_used else "- **摘要模式**：`规则元数据（未启用 AI 摘要）`",
-        "- [返回总目录](../../CATALOG.md)",
+        f"- **摘要模型**：`{model_used}`" if model_used else "- **摘要模型**：`规则元数据（未启用 AI 摘要）`",
+        f"- **导航**：[返回日报主页]({readme_link})" + (f" · [本期永久归档]({daily_link})" if is_latest else " · [查看最新一期](../LATEST.md)"),
         "",
     ]
 
     if overview:
-        lines.extend(["## 本期概览", "", overview, ""])
+        lines.extend(["## 本期导读", "", overview, ""])
+        if keywords:
+            lines.extend(["**本期关键词**：" + " / ".join(f"`{k}`" for k in keywords), ""])
 
     if updates:
         lines.extend(["## 预印本正式发表更新", ""])
@@ -306,6 +335,26 @@ def render_archive_page(
             lines.append(
                 f"- [{u['title']}]({u['url']})：`{u.get('previous_venue', 'preprint')}` → **{u['venue']}**（{u.get('venue_updated_at', '')}）"
             )
+        lines.append("")
+
+    # Quick Top highlights table for fast scanning
+    if relevant:
+        lines.extend(
+            [
+                "## 本期速览",
+                "",
+                "| 评分 | 方向 | 标题 | 出处 / 机构 | 一句话简介 |",
+                "| :---: | :---: | :--- | :--- | :--- |",
+            ]
+        )
+        for it in relevant:
+            t_name = TOPIC_META.get(it.get("topic", "net-obs"), ("其他", ""))[0]
+            venue = it.get("venue") or it.get("source") or "-"
+            insts = it.get("institutions") or []
+            org = f"{insts[0]} / {venue}" if (insts and insts[0] != venue) else venue
+            brief = (it.get("one_liner") or (it.get("abstract") or "")[:80]).replace("|", "\\|")
+            t_esc = it["title"].replace("|", "\\|")
+            lines.append(f"| `{it.get('score', 3)}/5` | {t_name} | [{t_esc}]({it['url']}) | {org.replace('|', '/')} | {brief} |")
         lines.append("")
 
     grouped: dict[str, list[dict[str, Any]]] = {}
@@ -364,175 +413,203 @@ def render_archive_page(
     return "\n".join(lines).rstrip() + "\n"
 
 
-def escape_cell(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ").strip()
-
-
-def render_catalog(seen: dict[str, Any], now_bjt: str) -> str:
-    all_items = [
-        it for it in seen.get("items", {}).values()
-        if it.get("relevant", True) and it.get("summarized", False)
-    ]
-    all_items.sort(key=lambda x: (x.get("published_at", ""), x.get("score", 0)), reverse=True)
-
-    counts = {k: 0 for k in ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs"]}
-    for it in all_items:
-        t = it.get("topic", "net-obs")
-        counts[t if t in counts else "net-obs"] += 1
-
-    # Discover archive pages
-    archive_pages = sorted(ARCHIVE_DIR.glob("*/*.md"), reverse=True)
+def render_readme(seen: dict[str, Any], now_bjt: str) -> str:
+    batches_meta: dict[str, dict[str, Any]] = seen.get("batches", {})
+    items_map: dict[str, dict[str, Any]] = seen.get("items", {})
+    daily_files = sorted(DAILY_DIR.glob("*.md"), reverse=True)
 
     lines = [
-        "# eBPF 论文与技术动态总目录",
+        "# eBPF Paper Daily",
         "",
-        f"> 最后更新（北京时间）：**{now_bjt}** | 累计收录：**{len(all_items)}** 篇",
+        "自动追踪 **eBPF** 领域学术论文、顶会录用与工程技术文章的开源日报（仅保留轻文本元数据、链接与中文简介，不存放 PDF 原文件）。",
         "",
-        "## 方向概览",
+        f"> 最后更新（北京时间）：**{now_bjt}** | [阅读最新一期日报（LATEST.md）](./LATEST.md)",
         "",
-        "| 方向 | 收录数 | 覆盖范围 | 快速跳转 |",
-        "| :--- | :---: | :--- | :--- |",
+        "## 往期日报",
+        "",
+        "| 期号 / 日期 | 收录篇数 | 更新时间（北京时间） | 本期关键词 | 链接 |",
+        "| :--- | :---: | :--- | :--- | :---: |",
     ]
-    for key in ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs"]:
-        name, desc = TOPIC_META[key]
-        lines.append(f"| **{name}** | {counts[key]} | {desc} | [查看](#{key}) |")
-
-    lines.extend(["", "## 按期归档", ""])
-    if archive_pages:
-        for p in archive_pages[:24]:
-            rel = p.relative_to(ROOT).as_posix()
-            lines.append(f"- [{p.stem}]({rel})")
+    if daily_files:
+        for f in daily_files:
+            bid = f.stem
+            day_rel = [
+                it for it in items_map.values()
+                if it.get("batch_date") == bid and it.get("relevant", True)
+            ]
+            meta = batches_meta.get(bid, {})
+            ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", "-") for it in day_rel if it.get("ingested_at_bjt")), "-")
+            kws = meta.get("keywords") or []
+            kw_str = " / ".join(f"`{k}`" for k in kws[:5]) if kws else "-"
+            lines.append(f"| **{bid}** | {len(day_rel)} | {ts} | {kw_str} | [查看日报](./daily/{f.name}) |")
     else:
-        lines.append("- 暂无归档，等待首次定时抓取自动生成。")
+        lines.append("| - | 0 | 等待首次运行 | - | - |")
 
     lines.extend(
         [
             "",
-            "## 最新收录（Top 20）",
+            "## 追踪方向",
             "",
-            "| 发布日期 | 标题与链接 | 方向 | 机构 / 出处 | 评分 | 简介 |",
-            "| :---: | :--- | :---: | :--- | :---: | :--- |",
+            "- **AI × eBPF**：GPU / `gpu_ext` / LLM 推理、AI Agent 安全沙箱与策略搜索、LLM 生成与验证 eBPF",
+            "- **内核扩展**：`sched_ext`、`cache_ext`、`autonuma_ext`、`bpf_fault`、`io_uring`、内核存储与数据库",
+            "- **验证与安全**：Verifier 形式化验证、JIT 安全、溯源安全、混沌故障注入、TEE 机密计算",
+            "- **网络与可观测**：XDP / TC、持续 Profiling、OpenTelemetry、DPU、5G / 边缘 / Windows / Wasm",
+            "",
+            "## 自部署与历史回溯测试",
+            "",
+            "- **GitHub Secrets**（全部可选）：`GEMINI_API_KEY`（中文简介与分类）、`OPENALEX_API_KEY`（提升 OpenAlex 配额）、`GITEE_TOKEN` + `GITEE_REPO`（镜像同步）。",
+            "- **按时间段批量回溯**：在 `radar/config.toml` 的 `[schedule]` 中填写 `months`（如 `[\"2026-01\", \"2026-02\", \"2026-03\"]`）或 `ranges`，推送一次即可在单次 CI 中全部抓完，已抓期号自动跳过。",
+            "",
         ]
     )
-    for it in all_items[:20]:
-        t_name = TOPIC_META.get(it.get("topic", "net-obs"), ("其他", ""))[0]
-        venue = it.get("venue") or it.get("source") or "-"
-        insts = it.get("institutions") or []
-        origin_str = f"{insts[0]} / {venue}" if (insts and insts[0] != venue) else venue
-        brief = it.get("one_liner") or (it.get("abstract") or "")[:90]
-        title_cell = f"[{escape_cell(it['title'])}]({it['url']})<br/>{format_links(it)}"
-        lines.append(
-            f"| {it.get('published_at', '-')} | {title_cell} | {t_name} | {escape_cell(origin_str)} | {it.get('score', 3)}/5 | {escape_cell(brief)} |"
-        )
-
-    for key in ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs"]:
-        name, desc = TOPIC_META[key]
-        t_items = [it for it in all_items if it.get("topic", "net-obs") == key]
-        lines.extend(
-            [
-                "",
-                f"<a id=\"{key}\"></a>",
-                f"## {name}（{len(t_items)}）",
-                "",
-                f"*{desc}*",
-                "",
-            ]
-        )
-        if not t_items:
-            lines.append("- 暂无条目")
-            continue
-        lines.extend(
-            [
-                "| 发布日期 | 标题与链接 | 机构 / 出处 | 标签 | 简介 |",
-                "| :---: | :--- | :--- | :--- | :--- |",
-            ]
-        )
-        for it in t_items:
-            venue = it.get("venue") or it.get("source") or "-"
-            insts = it.get("institutions") or []
-            origin_str = f"{insts[0]} / {venue}" if (insts and insts[0] != venue) else venue
-            tags = " ".join(f"`{t}`" for t in (it.get("tags") or [])[:3])
-            brief = it.get("one_liner") or (it.get("abstract") or "")[:90]
-            title_cell = f"[{escape_cell(it['title'])}]({it['url']})<br/>{format_links(it)}"
-            lines.append(
-                f"| {it.get('published_at', '-')} | {title_cell} | {escape_cell(origin_str)} | {escape_cell(tags)} | {escape_cell(brief)} |"
-            )
-
-    return "\n".join(lines).rstrip() + "\n"
+    return "\n".join(lines)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Summarize pending eBPF items and update archive/ + CATALOG.md.")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    parser.add_argument("--rebuild-catalog-only", action="store_true")
-    args = parser.parse_args()
-
-    cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
+def process_pending_batch(
+    cfg: dict[str, Any],
+    seen: dict[str, Any],
+    batch_id: str,
+    errors: list[str] | None = None,
+) -> bool:
+    """Summarize unsummarized items for a single batch_id and write daily/<batch_id>.md."""
     gem_cfg = cfg.get("gemini", {})
-    models = gem_cfg.get("models", ["gemini-3.8-flash", "gemini-3.5-flash-lite"])
-    batch_size = int(gem_cfg.get("batch_size", 10))
-    timeout = int(gem_cfg.get("timeout", 60))
+    models = gem_cfg.get("models", ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"])
+    batch_size = int(gem_cfg.get("batch_size", 15))
+    timeout = int(gem_cfg.get("timeout", 45))
 
-    seen = load_seen()
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
-    now_dt = utc_now()
-    now_bjt = format_bjt(now_dt)
-    today_bjt = now_dt.astimezone(BJT).strftime("%Y-%m-%d")
+    batches_meta: dict[str, dict[str, Any]] = seen.setdefault("batches", {})
+    now_bjt = format_bjt(utc_now())
 
-    if args.rebuild_catalog_only:
-        CATALOG_PATH.write_text(render_catalog(seen, now_bjt), encoding="utf-8")
-        print(f"[INFO] Rebuilt {CATALOG_PATH.name}", flush=True)
-        return 0
-
-    pending = [it for it in items_map.values() if not it.get("summarized", False)]
+    pending = [
+        it for it in items_map.values()
+        if it.get("batch_date") == batch_id and not it.get("summarized", False)
+    ]
     pending.sort(key=lambda x: (x.get("score", 0), x.get("published_at", "")), reverse=True)
-    updates = [it for it in items_map.values() if it.get("venue_update_batch") == today_bjt]
+    updates = [it for it in items_map.values() if it.get("venue_update_batch") == batch_id]
 
     if not pending and not updates:
-        if not CATALOG_PATH.exists():
-            CATALOG_PATH.write_text(render_catalog(seen, now_bjt), encoding="utf-8")
-        print("[INFO] No pending items to summarize.", flush=True)
-        return 0
+        return False
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     model_used = ""
     overview = ""
+    keywords: list[str] = []
     if api_key and pending:
-        print(f"[INFO] Calling Gemini API for {len(pending)} items...", flush=True)
-        model_used, overview = summarize_batch_with_gemini(pending, api_key, models, batch_size, timeout)
+        print(f"[INFO] [{batch_id}] Calling Gemini API for {len(pending)} items...", flush=True)
+        model_used, overview, keywords = summarize_batch_with_gemini(pending, api_key, models, batch_size, timeout)
         if model_used:
-            print(f"[INFO] Gemini summary completed with model: {model_used}", flush=True)
+            print(f"[INFO] [{batch_id}] Gemini done with model: {model_used}", flush=True)
         else:
-            print("[WARN] Gemini unavailable; falling back to rule metadata.", file=sys.stderr, flush=True)
+            print(f"[WARN] [{batch_id}] Gemini unavailable; using rule metadata fallback.", file=sys.stderr, flush=True)
     elif pending:
-        print("[INFO] GEMINI_API_KEY not set; using rule metadata fallback.", flush=True)
+        print(f"[INFO] [{batch_id}] GEMINI_API_KEY not set; using rule metadata fallback.", flush=True)
 
     for it in pending:
         it["summarized"] = True
     for it in updates:
         it.pop("venue_update_batch", None)
 
-    batch_date = pending[0].get("batch_date", today_bjt) if pending else today_bjt
-    month_dir = ARCHIVE_DIR / batch_date[:7]
-    month_dir.mkdir(parents=True, exist_ok=True)
-    archive_file = month_dir / f"{batch_date}.md"
+    batches_meta[batch_id] = {
+        "updated_bjt": now_bjt,
+        "model": model_used,
+        "overview": overview,
+        "keywords": keywords,
+    }
 
-    # Include all items from the same batch_date so re-runs on the same day stay complete
-    same_day_items = [it for it in items_map.values() if it.get("batch_date") == batch_date]
-    page_md = render_archive_page(
-        batch_date=batch_date,
-        now_bjt=now_bjt,
-        items=same_day_items,
-        updates=updates,
-        model_used=model_used,
-        overview=overview,
-        errors=seen.get("last_fetch_errors", []),
+    DAILY_DIR.mkdir(parents=True, exist_ok=True)
+    batch_items = [it for it in items_map.values() if it.get("batch_date") == batch_id]
+    daily_file = DAILY_DIR / f"{batch_id}.md"
+    daily_file.write_text(
+        render_daily_page(
+            batch_id=batch_id,
+            now_bjt=now_bjt,
+            items=batch_items,
+            updates=updates,
+            model_used=model_used,
+            overview=overview,
+            keywords=keywords,
+            errors=errors if errors is not None else seen.get("last_fetch_errors", []),
+            is_latest=False,
+        ),
+        encoding="utf-8",
     )
-    archive_file.write_text(page_md, encoding="utf-8")
-    save_seen(seen)
 
-    CATALOG_PATH.write_text(render_catalog(seen, now_bjt), encoding="utf-8")
-    print(f"[INFO] Wrote {archive_file.relative_to(ROOT)} and updated {CATALOG_PATH.name}", flush=True)
+    all_batch_ids = sorted({it.get("batch_date") for it in items_map.values() if it.get("batch_date")})
+    latest_bid = all_batch_ids[-1] if all_batch_ids else batch_id
+    if latest_bid == batch_id or not LATEST_PATH.exists():
+        l_items = [it for it in items_map.values() if it.get("batch_date") == latest_bid]
+        l_meta = batches_meta.get(latest_bid, {})
+        LATEST_PATH.write_text(
+            render_daily_page(
+                batch_id=latest_bid,
+                now_bjt=l_meta.get("updated_bjt", now_bjt),
+                items=l_items,
+                updates=updates if latest_bid == batch_id else [],
+                model_used=l_meta.get("model", ""),
+                overview=l_meta.get("overview", ""),
+                keywords=l_meta.get("keywords", []),
+                errors=(errors if errors is not None else seen.get("last_fetch_errors", [])) if latest_bid == batch_id else [],
+                is_latest=True,
+            ),
+            encoding="utf-8",
+        )
+    print(f"[INFO] [{batch_id}] Wrote {daily_file.relative_to(ROOT)}", flush=True)
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Summarize pending eBPF items into AI-daily reports.")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--rebuild-only", action="store_true")
+    args = parser.parse_args()
+
+    cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
+    seen = load_seen()
+    items_map: dict[str, dict[str, Any]] = seen.get("items", {})
+    batches_meta: dict[str, dict[str, Any]] = seen.setdefault("batches", {})
+    now_bjt = format_bjt(utc_now())
+    DAILY_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.rebuild_only:
+        batch_ids = sorted({it.get("batch_date") for it in items_map.values() if it.get("batch_date")})
+        for bid in batch_ids:
+            day_items = [it for it in items_map.values() if it.get("batch_date") == bid]
+            meta = batches_meta.get(bid, {})
+            model_used = meta.get("model") or next((it.get("summary_model", "") for it in day_items if it.get("summary_model")), "")
+            bjt_ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", now_bjt) for it in day_items if it.get("ingested_at_bjt")), now_bjt)
+            (DAILY_DIR / f"{bid}.md").write_text(
+                render_daily_page(bid, bjt_ts, day_items, [], model_used, meta.get("overview", ""), meta.get("keywords", []), [], is_latest=False),
+                encoding="utf-8",
+            )
+        if batch_ids:
+            latest_bid = batch_ids[-1]
+            day_items = [it for it in items_map.values() if it.get("batch_date") == latest_bid]
+            meta = batches_meta.get(latest_bid, {})
+            model_used = meta.get("model") or next((it.get("summary_model", "") for it in day_items if it.get("summary_model")), "")
+            bjt_ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", now_bjt) for it in day_items if it.get("ingested_at_bjt")), now_bjt)
+            LATEST_PATH.write_text(
+                render_daily_page(latest_bid, bjt_ts, day_items, [], model_used, meta.get("overview", ""), meta.get("keywords", []), [], is_latest=True),
+                encoding="utf-8",
+            )
+        README_PATH.write_text(render_readme(seen, now_bjt), encoding="utf-8")
+        print(f"[INFO] Rebuilt daily/ ({len(batch_ids)} reports), LATEST.md, and README.md", flush=True)
+        return 0
+
+    pending_batches = sorted({
+        it.get("batch_date") for it in items_map.values()
+        if it.get("batch_date") and not it.get("summarized", False)
+    })
+    changed = False
+    for bid in pending_batches:
+        if process_pending_batch(cfg, seen, bid):
+            changed = True
+    if changed:
+        save_seen(seen)
+        README_PATH.write_text(render_readme(seen, now_bjt), encoding="utf-8")
+        print(f"[INFO] Updated {README_PATH.name}", flush=True)
+    else:
+        print("[INFO] No pending items to summarize.", flush=True)
     return 0
 
 

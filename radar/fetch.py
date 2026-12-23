@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Zero-dependency eBPF paper and engineering article fetcher.
 
-Collects metadata, links, author affiliations, and code repository URLs from
-arXiv, OpenAlex, and configured RSS/Atom feeds (never downloads PDF binaries),
-performs two-level deduplication with preprint-to-venue upgrade detection, and
-records pending entries in radar/seen.json for digest.py.
+Supports both rolling lookback (--days N) and exact historical windows
+(--month YYYY-MM or --from YYYY-MM-DD --to YYYY-MM-DD) for backtesting and
+periodic AI-daily style digests. Never downloads PDF binaries.
 """
 
 from __future__ import annotations
 
 import argparse
+import calendar
 import email.utils
 import html
 import json
@@ -158,7 +158,7 @@ def http_get(
             last_err = err
             if err.code not in {429, 500, 502, 503, 504} or attempt == retries:
                 raise
-            time.sleep(2 * (attempt + 1))
+            time.sleep(4 * (attempt + 1) if err.code == 429 else 2 * (attempt + 1))
         except Exception as err:  # noqa: BLE001
             last_err = err
             if attempt == retries:
@@ -173,7 +173,7 @@ def load_seen() -> dict[str, Any]:
         data = json.loads(SEEN_PATH.read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("items"), dict):
             return data
-    return {"version": 2, "items": {}}
+    return {"version": 2, "items": {}, "batches": {}}
 
 
 def save_seen(seen: dict[str, Any]) -> None:
@@ -196,7 +196,63 @@ def reconstruct_openalex_abstract(inv_index: dict[str, list[int]] | None) -> str
     return clean_text(" ".join(pos_to_word[i] for i in sorted(pos_to_word)))
 
 
-def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None) -> tuple[list[dict[str, Any]], str | None]:
+def is_formal_venue(venue: str | None) -> bool:
+    if not venue:
+        return False
+    low = venue.strip().lower()
+    return low not in PREPRINT_VENUES and "arxiv" not in low and "preprint" not in low and low != "openalex"
+
+
+def resolve_window(
+    now_dt: datetime,
+    default_days: int,
+    days: int | None,
+    month: str | None,
+    from_date: str | None,
+    to_date: str | None,
+) -> tuple[datetime, datetime, str, bool]:
+    """Return (start_dt_utc, end_dt_utc, batch_id, is_historical_range)."""
+    if month:
+        m = re.fullmatch(r"(\d{4})-(\d{2})", month.strip())
+        if not m:
+            raise ValueError("--month must be in YYYY-MM format (e.g. 2026-01)")
+        y, mo = int(m.group(1)), int(m.group(2))
+        last_day = calendar.monthrange(y, mo)[1]
+        start_dt = datetime(y, mo, 1, 0, 0, 0, tzinfo=timezone.utc)
+        end_dt = datetime(y, mo, last_day, 23, 59, 59, tzinfo=timezone.utc)
+        return start_dt, end_dt, f"{y:04d}-{mo:02d}", True
+
+    if from_date or to_date:
+        if not from_date:
+            raise ValueError("--from is required when --to is specified")
+        start_dt = datetime.strptime(from_date.strip(), "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        if to_date:
+            end_dt = datetime.strptime(to_date.strip(), "%Y-%m-%d").replace(
+                hour=23, minute=59, second=59, tzinfo=timezone.utc
+            )
+            batch_id = f"{from_date.strip()}_to_{to_date.strip()}"
+        else:
+            end_dt = now_dt
+            batch_id = f"{from_date.strip()}_to_{now_dt.astimezone(BJT).strftime('%Y-%m-%d')}"
+        if end_dt < start_dt:
+            raise ValueError("--to must not be earlier than --from")
+        return start_dt, end_dt, batch_id, True
+
+    win_days = days if days is not None else default_days
+    start_dt = now_dt - timedelta(days=win_days)
+    # Allow slight future venue publication dates on live rolling runs
+    end_dt = now_dt + timedelta(days=365)
+    batch_id = now_dt.astimezone(BJT).strftime("%Y-%m-%d")
+    return start_dt, end_dt, batch_id, False
+
+
+def fetch_arxiv(
+    cfg: dict[str, Any],
+    start_dt: datetime,
+    end_dt: datetime,
+    is_historical: bool,
+    max_override: int | None,
+) -> tuple[list[dict[str, Any]], str | None]:
     if not cfg.get("enabled", True):
         return [], None
     queries = [q.strip() for q in cfg.get("queries", []) if q.strip()]
@@ -205,9 +261,17 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
     max_results = max_override or int(cfg.get("max_results", 40))
     timeout = int(cfg.get("timeout", 20))
 
+    base_q = f"({' OR '.join(queries)})"
+    if is_historical:
+        d1 = start_dt.strftime("%Y%m%d0000")
+        d2 = end_dt.strftime("%Y%m%d2359")
+        full_q = f"{base_q} AND submittedDate:[{d1} TO {d2}]"
+    else:
+        full_q = base_q
+
     params = urllib.parse.urlencode(
         {
-            "search_query": f"({' OR '.join(queries)})",
+            "search_query": full_q,
             "sortBy": "submittedDate",
             "sortOrder": "descending",
             "max_results": max_results,
@@ -225,7 +289,7 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
         entry_id = clean_text(entry.findtext("atom:id", "", ns))
         title = clean_text(entry.findtext("atom:title", "", ns))
         pub_dt = parse_dt(entry.findtext("atom:published", "", ns))
-        if not entry_id or not title or not pub_dt or pub_dt < cutoff:
+        if not entry_id or not title or not pub_dt or pub_dt < start_dt or pub_dt > end_dt:
             continue
 
         arxiv_base = extract_arxiv_base(entry_id)
@@ -274,7 +338,13 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
     return items, None
 
 
-def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | None) -> tuple[list[dict[str, Any]], str | None]:
+def fetch_openalex(
+    cfg: dict[str, Any],
+    start_dt: datetime,
+    end_dt: datetime,
+    is_historical: bool,
+    max_override: int | None,
+) -> tuple[list[dict[str, Any]], str | None]:
     if not cfg.get("enabled", True):
         return [], None
     search_terms = [s.strip() for s in cfg.get("search_terms", []) if s.strip()]
@@ -284,14 +354,17 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
     timeout = int(cfg.get("timeout", 25))
     api_key = os.environ.get("OPENALEX_API_KEY", "").strip()
 
-    from_date = cutoff.strftime("%Y-%m-%d")
+    from_str = start_dt.strftime("%Y-%m-%d")
+    to_str = end_dt.strftime("%Y-%m-%d")
+    flt = f"from_publication_date:{from_str},to_publication_date:{to_str}" if is_historical else f"from_publication_date:{from_str}"
+
     items: list[dict[str, Any]] = []
     errors: list[str] = []
 
     for term in search_terms:
         params: dict[str, Any] = {
             "search": term,
-            "filter": f"from_publication_date:{from_date}",
+            "filter": flt,
             "sort": "publication_date:desc",
             "per-page": per_page,
             "select": "id,doi,title,publication_date,type,primary_location,best_oa_location,open_access,authorships,abstract_inverted_index",
@@ -308,7 +381,7 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
         for work in payload.get("results", []):
             title = clean_text(work.get("title"))
             pub_dt = parse_dt(work.get("publication_date") or "")
-            if not title or not pub_dt or pub_dt < cutoff:
+            if not title or not pub_dt or pub_dt < start_dt or pub_dt > end_dt:
                 continue
 
             doi = normalize_doi(work.get("doi"))
@@ -368,7 +441,12 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
     return items, ("; ".join(errors) if errors else None)
 
 
-def fetch_rss_feed(feed_cfg: dict[str, Any], cutoff: datetime, max_override: int | None) -> tuple[list[dict[str, Any]], str | None]:
+def fetch_rss_feed(
+    feed_cfg: dict[str, Any],
+    start_dt: datetime,
+    end_dt: datetime,
+    max_override: int | None,
+) -> tuple[list[dict[str, Any]], str | None]:
     name = feed_cfg.get("name", "RSS")
     url = feed_cfg.get("url", "").strip()
     if not feed_cfg.get("enabled", True) or not url:
@@ -426,7 +504,7 @@ def fetch_rss_feed(feed_cfg: dict[str, Any], cutoff: datetime, max_override: int
                             authors.append(clean_text(sub.text))
 
         pub_dt = parse_dt(pub_raw)
-        if not title or not link or not pub_dt or pub_dt < cutoff:
+        if not title or not link or not pub_dt or pub_dt < start_dt or pub_dt > end_dt:
             continue
 
         items.append(
@@ -504,13 +582,6 @@ def pre_bucket_and_score(
     item["rule_score"] = min(5, score)
 
 
-def is_formal_venue(venue: str | None) -> bool:
-    if not venue:
-        return False
-    low = venue.strip().lower()
-    return low not in PREPRINT_VENUES and "arxiv" not in low and "preprint" not in low and low != "openalex"
-
-
 def merge_in_batch(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
     merged = dict(existing)
     if not merged.get("doi") and incoming.get("doi"):
@@ -536,24 +607,35 @@ def merge_in_batch(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[s
     return merged
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Fetch latest eBPF papers and articles into seen.json.")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    parser.add_argument("--days", type=int, default=None)
-    parser.add_argument("--max-per-source", type=int, default=None)
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
-
-    cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
+def run_fetch_window(
+    cfg: dict[str, Any],
+    seen: dict[str, Any],
+    days: int | None = None,
+    month: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    max_per_source: int | None = None,
+    dry_run: bool = False,
+) -> tuple[str, int, int, list[str]]:
+    """Fetch a single window into seen (in-memory) and return (batch_id, new_count, update_count, errors)."""
     general = cfg.get("general", {})
-    days = args.days if args.days is not None else int(general.get("default_days", 14))
+    sched = cfg.get("schedule", {})
+    default_days = int(sched.get("default_days", general.get("default_days", 14)))
+
     now_dt = utc_now()
-    cutoff = now_dt - timedelta(days=days)
-    batch_date = now_dt.astimezone(BJT).strftime("%Y-%m-%d")
+    start_dt, end_dt, batch_id, is_historical = resolve_window(
+        now_dt=now_dt,
+        default_days=default_days,
+        days=days,
+        month=month,
+        from_date=from_date,
+        to_date=to_date,
+    )
     now_bjt = format_bjt(now_dt)
     now_iso = iso_utc(now_dt)
 
-    print(f"[INFO] 抓取启动（北京时间）: {now_bjt} | 回溯: {days} 天", flush=True)
+    win_desc = f"{start_dt.strftime('%Y-%m-%d')} ~ {end_dt.strftime('%Y-%m-%d')}" if is_historical else f"近 {days or default_days} 天"
+    print(f"[INFO] 抓取启动（北京时间）: {now_bjt} | 窗口: {win_desc} | 期号: {batch_id}", flush=True)
 
     anchor_re = compile_term_pattern(general.get("anchor_terms", []))
     exclude_re = compile_term_pattern(general.get("exclude_terms", []))
@@ -561,12 +643,13 @@ def main() -> int:
     top_venues: list[str] = general.get("top_venues", [])
 
     tasks: list[tuple[str, Any]] = [
-        ("arXiv", lambda: fetch_arxiv(cfg.get("arxiv", {}), cutoff, args.max_per_source)),
-        ("OpenAlex", lambda: fetch_openalex(cfg.get("openalex", {}), cutoff, args.max_per_source)),
+        ("arXiv", lambda: fetch_arxiv(cfg.get("arxiv", {}), start_dt, end_dt, is_historical, max_per_source)),
+        ("OpenAlex", lambda: fetch_openalex(cfg.get("openalex", {}), start_dt, end_dt, is_historical, max_per_source)),
     ]
-    for feed_cfg in cfg.get("rss", []):
-        feed_name = f"RSS({feed_cfg.get('name', 'unnamed')})"
-        tasks.append((feed_name, lambda fc=feed_cfg: fetch_rss_feed(fc, cutoff, args.max_per_source)))
+    if not is_historical or (now_dt - end_dt).days <= 45:
+        for feed_cfg in cfg.get("rss", []):
+            feed_name = f"RSS({feed_cfg.get('name', 'unnamed')})"
+            tasks.append((feed_name, lambda fc=feed_cfg: fetch_rss_feed(fc, start_dt, end_dt, max_per_source)))
 
     raw_items: list[dict[str, Any]] = []
     source_errors: list[str] = []
@@ -606,22 +689,20 @@ def main() -> int:
             if tnorm:
                 batch_title_to_uid[tnorm] = uid
 
-    seen = load_seen()
-    seen_items: dict[str, dict[str, Any]] = seen["items"]
+    seen_items: dict[str, dict[str, Any]] = seen.setdefault("items", {})
     seen_title_to_uid = {
         rec.get("title_norm", ""): uid
         for uid, rec in seen_items.items()
         if rec.get("title_norm")
     }
 
-    new_count = 0
+    new_items: list[dict[str, Any]] = []
     update_count = 0
     for it in batch_by_uid.values():
         pre_bucket_and_score(it, buckets, top_venues)
         existing_uid = it["uid"] if it["uid"] in seen_items else seen_title_to_uid.get(it["title_norm"])
         if existing_uid:
             old = seen_items[existing_uid]
-            # Enrich missing affiliations/code links or detect formal venue upgrade
             if it.get("institutions") and not old.get("institutions"):
                 old["institutions"] = it["institutions"]
             if it.get("code_urls"):
@@ -633,11 +714,11 @@ def main() -> int:
                 if it.get("doi") and not old.get("doi"):
                     old["doi"] = it["doi"]
                 old["venue_updated_at"] = now_bjt
-                old["venue_update_batch"] = batch_date
+                old["venue_update_batch"] = batch_id
                 update_count += 1
             continue
 
-        seen_items[it["uid"]] = {
+        rec = {
             "uid": it["uid"],
             "doi": it["doi"],
             "arxiv_id": it["arxiv_id"],
@@ -648,7 +729,7 @@ def main() -> int:
             "published_at": it["published_at"],
             "ingested_at": now_iso,
             "ingested_at_bjt": now_bjt,
-            "batch_date": batch_date,
+            "batch_date": batch_id,
             "source": it["source"],
             "venue": it["venue"],
             "kind": it["kind"],
@@ -666,19 +747,53 @@ def main() -> int:
             "method_summary": "",
             "summary_model": "",
         }
-        if it["title_norm"]:
-            seen_title_to_uid[it["title_norm"]] = it["uid"]
-        new_count += 1
+        new_items.append(rec)
+        if not dry_run:
+            seen_items[it["uid"]] = rec
+            if it["title_norm"]:
+                seen_title_to_uid[it["title_norm"]] = it["uid"]
 
-    print(f"[INFO] 过滤后唯一条目: {len(batch_by_uid)} | 新增: {new_count} | 正式发表更新: {update_count}", flush=True)
+    print(f"[INFO] 期号 {batch_id} | 过滤后唯一: {len(batch_by_uid)} | 新增: {len(new_items)} | 录用更新: {update_count}", flush=True)
+    if dry_run:
+        new_items.sort(key=lambda x: (x["score"], x["published_at"]), reverse=True)
+        for idx, rec in enumerate(new_items[:10], 1):
+            inst = f" ({rec['institutions'][0]})" if rec["institutions"] else ""
+            print(f"  {idx:2d}. [{rec['topic']}] {rec['published_at']} | {rec['venue']}{inst} | {rec['title']}", flush=True)
+    else:
+        seen["last_fetch_bjt"] = now_bjt
+        seen["last_fetch_errors"] = source_errors
+        seen["last_batch_id"] = batch_id
+    return batch_id, len(new_items), update_count, source_errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Fetch eBPF papers and articles by rolling window or exact date range.")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--days", type=int, default=None, help="Rolling lookback days")
+    parser.add_argument("--month", type=str, default=None, help="Historical month in YYYY-MM (e.g. 2026-01)")
+    parser.add_argument("--from", dest="from_date", type=str, default=None, help="Start date YYYY-MM-DD")
+    parser.add_argument("--to", dest="to_date", type=str, default=None, help="End date YYYY-MM-DD")
+    parser.add_argument("--max-per-source", type=int, default=None)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
+    seen = load_seen()
+    batch_id, new_count, update_count, _ = run_fetch_window(
+        cfg=cfg,
+        seen=seen,
+        days=args.days,
+        month=args.month,
+        from_date=args.from_date,
+        to_date=args.to_date,
+        max_per_source=args.max_per_source,
+        dry_run=args.dry_run,
+    )
     if args.dry_run:
         return 0
-
-    seen["last_fetch_bjt"] = now_bjt
-    seen["last_fetch_errors"] = source_errors
     if new_count > 0 or update_count > 0:
         save_seen(seen)
-        print(f"[INFO] 已写入 {SEEN_PATH.relative_to(ROOT)}", flush=True)
+        print(f"[INFO] 已写入 {SEEN_PATH.relative_to(ROOT)}（期号 {batch_id}）", flush=True)
     else:
         print("[INFO] 无新增内容，跳过写入。", flush=True)
     return 0

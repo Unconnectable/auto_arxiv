@@ -1,65 +1,49 @@
-name: eBPF Paper Radar
+name: eBPF Paper Daily
 
 on:
+  # 修改配置或脚本并 push 后自动执行一次（在单次 CI 中批量处理 config.toml 里的所有未抓窗口）
   push:
     branches: [main]
     paths:
       - 'radar/config.toml'
-      - 'radar/fetch.py'
-      - 'radar/digest.py'
+      - 'radar/*.py'
       - '.github/workflows/radar.yml'
   schedule:
-    # Daily at 09:15 Beijing Time (01:15 UTC).
-    # For weekly runs (Monday 09:15 Beijing Time), change to: '15 1 * * 1'
+    # Daily at 09:15 Beijing Time (01:15 UTC). For weekly: '15 1 * * 1'
     - cron: '15 1 * * *'
   workflow_dispatch:
-    inputs:
-      days:
-        description: 'Lookback window in days'
-        required: false
-        default: '14'
 
 permissions:
   contents: write
 
 concurrency:
-  group: ebpf-paper-radar
+  group: ebpf-paper-daily
   cancel-in-progress: false
 
 jobs:
-  update-radar:
-    runs-on: ubuntu-latest
+  update-daily:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (shallow)
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Fetch latest eBPF papers and articles
+      - name: Fetch, summarize and update daily reports
         env:
-          DAYS: ${{ github.event.inputs.days || '14' }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
-        run: python3 radar/fetch.py --days "$DAYS"
-
-      - name: Generate summaries and update catalog
-        env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 radar/digest.py
+        run: python3 radar/run.py
 
       - name: Commit updates to GitHub
         run: |
-          BJT_TIME=$(python3 -c 'from datetime import datetime, timezone, timedelta; dt=datetime.now(timezone(timedelta(hours=8))); wd=["星期一","星期二","星期三","星期四","星期五","星期六","星期日"][dt.weekday()]; print(dt.strftime(f"%Y年%m月%d日 {wd} %H:%M:%S"))')
-          echo "更新时间（北京时间）: $BJT_TIME"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add radar/seen.json archive/ CATALOG.md
+          git add radar/seen.json daily/ LATEST.md README.md
           if ! git diff --cached --quiet; then
-            git commit -m "chore(radar): 更新 $BJT_TIME"
+            BJT_TIME=$(python3 -c 'from datetime import datetime, timezone, timedelta; dt=datetime.now(timezone(timedelta(hours=8))); wd=["星期一","星期二","星期三","星期四","星期五","星期六","星期日"][dt.weekday()]; print(dt.strftime(f"%Y年%m月%d日 {wd} %H:%M:%S"))')
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(daily): 更新日报 $BJT_TIME"
             git push
           else
             echo "No new updates to commit."
@@ -71,9 +55,10 @@ jobs:
           GITEE_REPO: ${{ secrets.GITEE_REPO }}
         run: |
           if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
-            echo "Mirror repository secrets not configured; skipping sync."
+            echo "Mirror secrets not set; skipping."
             exit 0
           fi
+          git fetch --unshallow || true
           python3 - <<'PY'
           import os, subprocess, urllib.parse
           repo = os.environ["GITEE_REPO"].strip()
