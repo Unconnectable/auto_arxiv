@@ -149,19 +149,24 @@ def http_get(
     if headers:
         req_headers.update(headers)
     last_err: Exception | None = None
-    for attempt in range(retries + 1):
+    max_attempts = max(retries + 1, 3)
+    for attempt in range(max_attempts):
         try:
             req = urllib.request.Request(url, headers=req_headers)
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as err:
             last_err = err
-            if err.code not in {429, 500, 502, 503, 504} or attempt == retries:
-                raise
-            time.sleep(4 * (attempt + 1) if err.code == 429 else 2 * (attempt + 1))
+            if err.code == 429 and attempt < max_attempts - 1:
+                time.sleep(5 * (attempt + 1))
+                continue
+            if err.code in {500, 502, 503, 504} and attempt < retries:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise
         except Exception as err:  # noqa: BLE001
             last_err = err
-            if attempt == retries:
+            if attempt >= retries:
                 raise
             time.sleep(2 * (attempt + 1))
     assert last_err is not None
@@ -194,6 +199,99 @@ def reconstruct_openalex_abstract(inv_index: dict[str, list[int]] | None) -> str
     if not pos_to_word:
         return ""
     return clean_text(" ".join(pos_to_word[i] for i in sorted(pos_to_word)))
+
+
+ACCEPTED_RE = re.compile(
+    r"\b(?:accepted(?:\s+(?:at|by|for|to|in))?|to appear(?:\s+in)?|will appear(?:\s+in)?|published\s+in|in\s+proceedings\s+of)\b",
+    re.I,
+)
+
+
+def detect_ccf_rank(text: str, ccf_cfg: dict[str, list[str]]) -> str:
+    if not text or not ccf_cfg:
+        return ""
+    for rank in ("A", "B", "C"):
+        for venue_pat in ccf_cfg.get(rank, []) or []:
+            pat = venue_pat.strip()
+            if not pat:
+                continue
+            if re.search(r"(?<![A-Za-z0-9])" + re.escape(pat) + r"(?![A-Za-z0-9])", text, re.I):
+                return f"CCF-{rank}"
+    return ""
+
+
+def detect_publisher_venue_type(item: dict[str, Any]) -> str:
+    """Identify publisher & publication carrier (e.g., IEEE 期刊, ACM 会议, USENIX 会议, arXiv 预印本)."""
+    kind = item.get("kind", "paper")
+    venue = item.get("venue") or ""
+    doi = (item.get("doi") or "").lower()
+    vlow = venue.lower()
+
+    if kind == "blog":
+        return "工程博客"
+    if kind == "news":
+        return "内核动态"
+    if kind == "preprint" or not is_formal_venue(venue):
+        if "arxiv" in vlow or item.get("arxiv_id"):
+            return "arXiv 预印本"
+        return "预印本"
+
+    # Publisher detection via venue name or standard DOI prefix
+    pub = ""
+    if "ieee/acm" in vlow:
+        pub = "IEEE/ACM"
+    elif "ieee" in vlow or doi.startswith("10.1109/"):
+        pub = "IEEE"
+    elif "usenix" in vlow or any(k in vlow for k in ("osdi", "nsdi", "fast", "usenix")):
+        pub = "USENIX"
+    elif "acm" in vlow or doi.startswith("10.1145/") or any(k in vlow for k in ("sosp", "asplos", "sigcomm", "eurosys", "sigmod", "ccs", "conext", "icdcn")):
+        pub = "ACM"
+    elif "springer" in vlow or doi.startswith("10.1007/"):
+        pub = "Springer"
+    elif "elsevier" in vlow or doi.startswith("10.1016/"):
+        pub = "Elsevier"
+
+    # Conference vs Journal distinction
+    is_conf = any(
+        w in vlow
+        for w in (
+            "conference", "symposium", "workshop", "proceedings",
+            "sosp", "osdi", "asplos", "eurosys", "sigcomm", "nsdi",
+            "infocom", "ccs", "ndss", "sigmod", "vldb", "icde",
+            "conext", "icdcn", "imc", "icnp", "socc", "middleware",
+            "atc", "fast", "raid", "acsac", "dsn", "icdcs", "ipdps",
+        )
+    )
+    is_journal = any(w in vlow for w in ("transactions", "journal", "letters", "magazine", "review", "學刊", "논문지"))
+
+    if is_conf:
+        return f"{pub} 会议".strip() if pub else "学术会议"
+    if is_journal:
+        return f"{pub} 期刊".strip() if pub else "学术期刊"
+    return f"{pub} 论文".strip() if pub else "学术论文"
+
+
+def classify_pub_status_and_ccf(item: dict[str, Any], ccf_cfg: dict[str, list[str]]) -> tuple[str, str, str]:
+    """Return (pub_status, ccf_rank, venue_type)."""
+    kind = item.get("kind", "paper")
+    venue = item.get("venue") or ""
+    comment = item.get("comment") or ""
+    venue_type = detect_publisher_venue_type(item)
+
+    if kind == "blog":
+        return "工程博客", "", venue_type
+    if kind == "news":
+        return "内核动态", "", venue_type
+    if kind == "artifact":
+        return "数据集", "", "Zenodo"
+
+    if is_formal_venue(venue):
+        return "已发表", detect_ccf_rank(venue, ccf_cfg), venue_type
+
+    if comment and ACCEPTED_RE.search(comment):
+        return "已录用", detect_ccf_rank(comment, ccf_cfg), venue_type
+
+    return "预印本", "", venue_type
 
 
 def is_formal_venue(venue: str | None) -> bool:
@@ -301,10 +399,13 @@ def fetch_arxiv(
                 break
 
         doi = ""
+        comment = ""
         for child in entry:
-            if local_name(child.tag) == "doi" and child.text:
+            lname = local_name(child.tag)
+            if lname == "doi" and child.text:
                 doi = normalize_doi(child.text)
-                break
+            elif lname == "comment" and child.text:
+                comment = clean_text(child.text, max_len=240)
 
         authors = [
             clean_text(a.findtext("atom:name", "", ns))
@@ -331,6 +432,7 @@ def fetch_arxiv(
                 "url": abs_url,
                 "pdf_url": pdf_url,
                 "code_urls": extract_code_urls(summary),
+                "comment": comment,
                 "abstract": summary,
                 "require_anchor": True,
             }
@@ -409,12 +511,10 @@ def fetch_openalex(
 
             abstract = reconstruct_openalex_abstract(work.get("abstract_inverted_index"))
             work_type = (work.get("type") or "").lower()
+            # Skip standalone dataset/code-archive artifacts (e.g. Zenodo replication packages)
             if work_type == "dataset" or "zenodo" in venue.lower():
-                kind = "artifact"
-            elif is_formal_venue(venue):
-                kind = "paper"
-            else:
-                kind = "preprint"
+                continue
+            kind = "paper" if is_formal_venue(venue) else "preprint"
 
             items.append(
                 {
@@ -601,6 +701,8 @@ def merge_in_batch(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[s
         merged["categories"] = incoming["categories"]
     if incoming.get("code_urls"):
         merged["code_urls"] = list(dict.fromkeys([*merged.get("code_urls", []), *incoming["code_urls"]]))[:3]
+    if not merged.get("comment") and incoming.get("comment"):
+        merged["comment"] = incoming["comment"]
     if is_formal_venue(incoming.get("venue")) and not is_formal_venue(merged.get("venue")):
         merged["venue"] = incoming["venue"]
         merged["kind"] = "paper"
@@ -641,6 +743,7 @@ def run_fetch_window(
     exclude_re = compile_term_pattern(general.get("exclude_terms", []))
     buckets: dict[str, list[str]] = cfg.get("buckets", {})
     top_venues: list[str] = general.get("top_venues", [])
+    ccf_cfg: dict[str, list[str]] = cfg.get("ccf", {})
 
     tasks: list[tuple[str, Any]] = [
         ("arXiv", lambda: fetch_arxiv(cfg.get("arxiv", {}), start_dt, end_dt, is_historical, max_per_source)),
@@ -713,11 +816,13 @@ def run_fetch_window(
                 old["kind"] = "paper"
                 if it.get("doi") and not old.get("doi"):
                     old["doi"] = it["doi"]
+                old["pub_status"], old["ccf_rank"], old["venue_type"] = classify_pub_status_and_ccf(old, ccf_cfg)
                 old["venue_updated_at"] = now_bjt
                 old["venue_update_batch"] = batch_id
                 update_count += 1
             continue
 
+        pub_status, ccf_rank, venue_type = classify_pub_status_and_ccf(it, ccf_cfg)
         rec = {
             "uid": it["uid"],
             "doi": it["doi"],
@@ -733,6 +838,10 @@ def run_fetch_window(
             "source": it["source"],
             "venue": it["venue"],
             "kind": it["kind"],
+            "pub_status": pub_status,
+            "ccf_rank": ccf_rank,
+            "venue_type": venue_type,
+            "comment": it.get("comment", ""),
             "categories": it["categories"],
             "url": it["url"],
             "pdf_url": it["pdf_url"],

@@ -1,17 +1,17 @@
 [schedule]
-# 定时自动运行（或所有历史月份都已抓完）时的默认回溯天数
+# 定时自动运行(或所有历史月份都已抓完)时的默认回溯天数
 default_days = 14
 
-# 配置要批量抓取的历史月份（YYYY-MM）；提交推送后会在单次 CI 里一次抓完，已抓过的期号会自动跳过不重复消耗额度
-# 测试完想关掉历史回溯，改成 months = [] 即可
+# 配置要批量抓取的历史月份(YYYY-MM), 已抓期号会自动跳过
 months = [
-  "2026-01",
-  "2026-02",
-  "2026-03",
+  "2026-04",
 ]
 
-# 也支持自定义日期段，格式: [["2026-04-01", "2026-04-15"]]
+# 自定义日期段, 格式: [["2026-04-01", "2026-04-15"]]
 ranges = []
+
+# 单次运行最多处理的历史期号数 (0 表示不限; 阶段二测定时触发时可设为 1)
+max_batches_per_run = 0
 
 [general]
 # Strong eBPF anchor terms (word-boundary matched, case-insensitive)
@@ -70,14 +70,14 @@ top_venues = [
 ]
 
 [gemini]
-# Ordered fallback list of Gemini REST API model IDs (Free Tier compatible)
+# Ordered fallback list of active Free-Tier Gemini model IDs
 models = [
   "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
   "gemini-3.8-flash",
-  "gemini-2.5-flash",
 ]
-# Single-call batch size (<=15 items merges per-item summary + overview into 1 API call)
-batch_size = 15
+# Compact batch size prevents JSON truncation and timeouts
+batch_size = 8
 timeout = 45
 
 [buckets]
@@ -193,11 +193,99 @@ queries = [
 
 [openalex]
 enabled = true
-per_page = 25
+per_page = 40
 timeout = 20
 search_terms = [
   "eBPF",
   "sched_ext OR cache_ext OR gpu_ext OR bpf_fault",
+]
+
+[ccf]
+# CCF 分级对照表（按名称/缩写词边界匹配期刊、会议或 arXiv 录用注释，可随时自行增补）
+A = [
+  "SOSP",
+  "Symposium on Operating Systems Principles",
+  "OSDI",
+  "Operating Systems Design and Implementation",
+  "ASPLOS",
+  "Architectural Support for Programming Languages and Operating Systems",
+  "EuroSys",
+  "USENIX ATC",
+  "USENIX Annual Technical Conference",
+  "USENIX FAST",
+  "File and Storage Technologies",
+  "SIGCOMM",
+  "NSDI",
+  "Networked Systems Design and Implementation",
+  "INFOCOM",
+  "CCS",
+  "Computer and Communications Security",
+  "IEEE Symposium on Security and Privacy",
+  "USENIX Security",
+  "NDSS",
+  "Network and Distributed System Security",
+  "SIGMOD",
+  "VLDB",
+  "PVLDB",
+  "ICDE",
+  "PLDI",
+  "POPL",
+  "ISCA",
+  "MICRO",
+  "HPCA",
+  "PPoPP",
+  "IEEE/ACM Transactions on Networking",
+  "IEEE Journal on Selected Areas in Communications",
+  "ACM Transactions on Computer Systems",
+  "ACM Transactions on Storage",
+  "IEEE Transactions on Dependable and Secure Computing",
+  "IEEE Transactions on Information Forensics and Security",
+  "IEEE Transactions on Computers",
+  "IEEE Transactions on Parallel and Distributed Systems",
+  "IEEE Transactions on Software Engineering",
+  "ACM Transactions on Programming Languages and Systems",
+]
+
+B = [
+  "CoNEXT",
+  "IMC",
+  "Internet Measurement Conference",
+  "ICNP",
+  "SoCC",
+  "Symposium on Cloud Computing",
+  "Middleware",
+  "VEE",
+  "SYSTOR",
+  "RAID",
+  "ACSAC",
+  "ESORICS",
+  "DSN",
+  "LCTES",
+  "CGO",
+  "ICDCS",
+  "IPDPS",
+  "SRDS",
+  "OOPSLA",
+  "ICSE",
+  "FSE",
+  "ASE",
+  "IEEE Transactions on Cloud Computing",
+  "Computer Networks",
+  "Computers & Security",
+  "IEEE Transactions on Mobile Computing",
+  "ACM Transactions on Embedded Computing Systems",
+]
+
+C = [
+  "ICDCN",
+  "Distributed Computing and Networking",
+  "APNet",
+  "HotNets",
+  "HotOS",
+  "HotStorage",
+  "NOMS",
+  "LCN",
+  "Journal of Network and Computer Applications",
 ]
 
 [[rss]]

@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Single-process orchestrator driven by radar/config.toml [schedule].
 
-- Reads configured months / ranges in [schedule] and runs all un-fetched ones
-  in ONE CI job (auto-skipping already-generated batches to save time & quota).
-- On scheduled cron runs (or when no un-fetched historical batches remain),
-  runs the rolling default_days window.
+- Runs configured months / ranges in one CI job (auto-skipping completed ones).
+- Auto-retries previous fallback batches that lacked Gemini summaries once GEMINI_API_KEY is available.
+- Records per-batch and cumulative monthly CI runtime statistics in seen.json.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
 import tomllib
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ import fetch  # noqa: E402
 def build_jobs(cfg: dict[str, Any], seen: dict[str, Any], force: bool) -> list[dict[str, Any]]:
     sched = cfg.get("schedule", {})
     done_batches = set(seen.get("batches", {}).keys())
+    max_per_run = int(sched.get("max_batches_per_run", 0) or 0)
     jobs: list[dict[str, Any]] = []
 
     for month in sched.get("months", []) or []:
@@ -43,31 +45,79 @@ def build_jobs(cfg: dict[str, Any], seen: dict[str, Any], force: bool) -> list[d
             if force or bid not in done_batches:
                 jobs.append({"from_date": f_d, "to_date": t_d, "label": bid})
 
+    if jobs and max_per_run > 0:
+        return jobs[:max_per_run]
+
     event = os.environ.get("GITHUB_EVENT_NAME", "")
-    # On daily cron runs or when all configured historical batches are already done, run rolling window
-    if event == "schedule" or not jobs:
+    if not jobs or (event == "schedule" and max_per_run == 0):
         jobs.append({"days": int(sched.get("default_days", 14)), "label": "rolling"})
     return jobs
+
+
+def retry_fallback_batches(cfg: dict[str, Any], seen: dict[str, Any]) -> bool:
+    """Re-summarize batches that previously fell back to rule metadata (model == '')."""
+    if not os.environ.get("GEMINI_API_KEY", "").strip():
+        return False
+    batches_meta: dict[str, dict[str, Any]] = seen.get("batches", {})
+    items_map: dict[str, dict[str, Any]] = seen.get("items", {})
+    changed = False
+
+    for bid, meta in sorted(batches_meta.items()):
+        if meta.get("model"):
+            continue
+        batch_items = [it for it in items_map.values() if it.get("batch_date") == bid]
+        if not batch_items:
+            continue
+        print(f"[INFO] 检测到 {bid} 上次降级未出 AI 摘要，自动补跑 Gemini 摘要...", flush=True)
+        b_start = time.time()
+        for it in batch_items:
+            it["summarized"] = False
+        if digest.process_pending_batch(cfg, seen, bid, batch_start_ts=b_start):
+            changed = True
+            fetch.save_seen(seen)
+    return changed
+
+
+def record_ci_stats(seen: dict[str, Any], total_sec: float) -> None:
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    month_key = datetime.now(fetch.BJT).strftime("%Y-%m")
+    stats = seen.setdefault("ci_stats", {})
+    m = stats.setdefault(month_key, {"runs": 0, "total_seconds": 0, "billed_minutes": 0})
+    sec_int = max(1, int(round(total_sec)))
+    m["runs"] = int(m.get("runs", 0)) + 1
+    m["total_seconds"] = int(m.get("total_seconds", 0)) + sec_int
+    m["billed_minutes"] = int(m.get("billed_minutes", 0)) + max(1, math.ceil(sec_int / 60))
+    print(
+        f"[INFO] 本次 CI 耗时: {sec_int}s（计费约 {max(1, math.ceil(sec_int / 60))} 分钟）| "
+        f"{month_key} 累计: {m['runs']} 次 / 约 {m['billed_minutes']} 分钟",
+        flush=True,
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run configured eBPF Paper Daily batches in one pass.")
     parser.add_argument("--config", type=Path, default=fetch.DEFAULT_CONFIG)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--force", action="store_true", help="Re-run months/ranges even if already in seen.json")
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
+    ci_start = float(os.environ.get("CI_START_EPOCH") or time.time())
     cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
     seen = fetch.load_seen()
-    jobs = build_jobs(cfg, seen, force=args.force)
+    digest.backfill_ccf_and_status(seen, cfg)
 
-    print(f"[INFO] 计划执行 {len(jobs)} 个抓取窗口: {[j['label'] for j in jobs]}", flush=True)
     changed = False
+    if not args.dry_run:
+        changed = retry_fallback_batches(cfg, seen) or changed
+
+    jobs = build_jobs(cfg, seen, force=args.force)
+    print(f"[INFO] 计划执行 {len(jobs)} 个抓取窗口: {[j['label'] for j in jobs]}", flush=True)
 
     for idx, job in enumerate(jobs):
         if idx > 0:
-            # Polite 3.2s gap between arXiv requests to avoid HTTP 429 retries
             time.sleep(3.2)
+        b_start = time.time()
         batch_id, new_cnt, upd_cnt, errs = fetch.run_fetch_window(
             cfg=cfg,
             seen=seen,
@@ -80,26 +130,27 @@ def main() -> int:
         if args.dry_run:
             continue
         if new_cnt > 0 or upd_cnt > 0:
-            if digest.process_pending_batch(cfg, seen, batch_id, errors=errs):
+            if digest.process_pending_batch(cfg, seen, batch_id, errors=errs, batch_start_ts=b_start):
                 changed = True
                 fetch.save_seen(seen)
-        else:
-            # Record empty historical batch so it is not re-queried on future pushes
-            if job.get("month") or job.get("from_date"):
-                seen.setdefault("batches", {}).setdefault(
-                    batch_id,
-                    {"updated_bjt": fetch.format_bjt(fetch.utc_now()), "model": "", "overview": "", "keywords": []},
-                )
-                fetch.save_seen(seen)
+        elif job.get("month") or job.get("from_date"):
+            seen.setdefault("batches", {}).setdefault(
+                batch_id,
+                {"updated_bjt": fetch.format_bjt(fetch.utc_now()), "model": "", "overview": "", "keywords": []},
+            )
+            fetch.save_seen(seen)
 
-    if changed and not args.dry_run:
-        digest.README_PATH.write_text(
-            digest.render_readme(seen, fetch.format_bjt(fetch.utc_now())),
-            encoding="utf-8",
-        )
-        print(f"[INFO] 已更新 {digest.README_PATH.name}", flush=True)
-    elif not args.dry_run:
-        print("[INFO] 本次无新增内容需要生成日报。", flush=True)
+    if not args.dry_run:
+        record_ci_stats(seen, time.time() - ci_start)
+        if changed:
+            fetch.save_seen(seen)
+            digest.README_PATH.write_text(
+                digest.render_readme(seen, fetch.format_bjt(fetch.utc_now()), cfg=cfg),
+                encoding="utf-8",
+            )
+            print(f"[INFO] 已更新 {digest.README_PATH.name}", flush=True)
+        else:
+            print("[INFO] 本次无新增内容需要生成日报。", flush=True)
     return 0
 
 

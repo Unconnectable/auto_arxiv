@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -21,11 +22,17 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+RADAR_DIR = Path(__file__).resolve().parent
+if str(RADAR_DIR) not in sys.path:
+    sys.path.insert(0, str(RADAR_DIR))
+
+import fetch as fetch_mod  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "radar" / "config.toml"
 SEEN_PATH = ROOT / "radar" / "seen.json"
 DAILY_DIR = ROOT / "daily"
-LATEST_PATH = ROOT / "LATEST.md"
+GUIDE_PATH = ROOT / "GUIDE.md"
 README_PATH = ROOT / "README.md"
 
 BJT = timezone(timedelta(hours=8))
@@ -79,46 +86,97 @@ def discover_flash_models(api_key: str, timeout: int) -> list[str]:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception:  # noqa: BLE001
         return []
+    skip_tokens = ("image", "audio", "omni", "live", "tts", "embedding", "vision")
     discovered: list[str] = []
     for m in data.get("models", []):
         methods = m.get("supportedGenerationMethods") or []
         name = (m.get("name") or "").removeprefix("models/")
-        if "generateContent" in methods and "flash" in name.lower() and "image" not in name.lower() and "audio" not in name.lower():
+        low = name.lower()
+        if "generateContent" in methods and "flash" in low and not any(tok in low for tok in skip_tokens):
             discovered.append(name)
     discovered.sort(reverse=True)
-    return discovered[:5]
+    return discovered[:4]
+
+
+ITEM_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "uid": {"type": "STRING"},
+        "relevant": {"type": "BOOLEAN"},
+        "topic": {"type": "STRING", "enum": ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs"]},
+        "score": {"type": "INTEGER"},
+        "tags": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "one_liner": {"type": "STRING"},
+        "method_summary": {"type": "STRING"},
+    },
+    "required": ["uid", "relevant", "topic", "score", "tags", "one_liner", "method_summary"],
+}
+
+SINGLE_CALL_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "overview": {"type": "STRING"},
+        "highlights": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "items": {"type": "ARRAY", "items": ITEM_SCHEMA},
+    },
+    "required": ["overview", "highlights", "items"],
+}
+
+ITEMS_ARRAY_SCHEMA: dict[str, Any] = {
+    "type": "ARRAY",
+    "items": ITEM_SCHEMA,
+}
+
+OVERVIEW_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "overview": {"type": "STRING"},
+        "highlights": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+    "required": ["overview", "highlights"],
+}
+
+_PREFERRED_MODEL: str = ""
 
 
 def call_gemini_json(
     prompt: str,
     api_key: str,
     models: list[str],
-    timeout: int = 60,
-) -> tuple[Any | None, str]:
+    timeout: int = 45,
+    response_schema: dict[str, Any] | None = None,
+) -> tuple[Any | None, str, dict[str, int]]:
+    global _PREFERRED_MODEL
+    gen_cfg: dict[str, Any] = {
+        "temperature": 0.2,
+        "responseMimeType": "application/json",
+    }
+    if response_schema is not None:
+        gen_cfg["responseSchema"] = response_schema
+
     payload = json.dumps(
         {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-            },
+            "generationConfig": gen_cfg,
         }
     ).encode("utf-8")
 
-    candidate_models = list(models)
+    candidate_models = ([_PREFERRED_MODEL] if _PREFERRED_MODEL else []) + list(models)
     tried: set[str] = set()
     discovered_once = False
+    usage_total = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
 
     idx = 0
     while idx < len(candidate_models):
         model = candidate_models[idx]
         idx += 1
-        if model in tried:
+        if not model or model in tried:
             continue
         tried.add(model)
 
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        for attempt in range(2):
+        for attempt in range(3):
+            usage_total["calls"] += 1
             req = urllib.request.Request(
                 url,
                 data=payload,
@@ -131,29 +189,42 @@ def call_gemini_json(
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
+                um = body.get("usageMetadata") or {}
+                usage_total["input_tokens"] += int(um.get("promptTokenCount") or 0)
+                usage_total["output_tokens"] += int(um.get("candidatesTokenCount") or 0)
                 parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
                 text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
                 text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
-                return json.loads(text), model
+                parsed = json.loads(text)
+                _PREFERRED_MODEL = model
+                return parsed, model, usage_total
             except urllib.error.HTTPError as err:
                 err_body = err.read().decode("utf-8", "replace")[:240]
                 if err.code == 404:
-                    print(f"[WARN] Model {model} not available (404), trying fallback...", file=sys.stderr, flush=True)
+                    print(f"[WARN] Model {model} not available (404), skipping.", file=sys.stderr, flush=True)
                     if not discovered_once and idx >= len(candidate_models):
                         discovered_once = True
                         candidate_models.extend(discover_flash_models(api_key, timeout=15))
                     break
-                if err.code in {429, 500, 503} and attempt == 0:
-                    print(f"[WARN] Model {model} HTTP {err.code}, retrying in 5s...", file=sys.stderr, flush=True)
-                    time.sleep(5)
+                if err.code == 429:
+                    print(f"[WARN] Model {model} HTTP 429 (quota/rate limit), switching model.", file=sys.stderr, flush=True)
+                    break
+                if err.code in {500, 503} and attempt < 2:
+                    wait = 5 * (attempt + 1)
+                    print(f"[WARN] Model {model} HTTP {err.code}, retrying in {wait}s...", file=sys.stderr, flush=True)
+                    time.sleep(wait)
                     continue
                 print(f"[WARN] Model {model} failed HTTP {err.code}: {err_body}", file=sys.stderr, flush=True)
                 break
             except Exception as err:  # noqa: BLE001
+                if attempt == 0 and isinstance(err, json.JSONDecodeError):
+                    print(f"[WARN] Model {model} JSON parse error ({err}), retrying once...", file=sys.stderr, flush=True)
+                    time.sleep(2)
+                    continue
                 print(f"[WARN] Model {model} error: {err}", file=sys.stderr, flush=True)
                 break
 
-    return None, ""
+    return None, "", usage_total
 
 
 def summarize_batch_with_gemini(
@@ -162,11 +233,12 @@ def summarize_batch_with_gemini(
     models: list[str],
     batch_size: int,
     timeout: int,
-) -> tuple[str, str, list[str]]:
-    """Enrich items in-place via Gemini API; single-call fast path when len(items) <= batch_size."""
+) -> tuple[str, str, list[str], dict[str, int]]:
+    """Enrich items in-place via Gemini API; returns (model_used, overview, keywords, usage)."""
     model_used = ""
     overview = ""
     keywords: list[str] = []
+    usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
     single_call = len(items) <= batch_size
 
     for start in range(0, len(items), batch_size):
@@ -199,8 +271,8 @@ def summarize_batch_with_gemini(
             prompt = (
                 "你是系统软件与 eBPF 领域的技术编辑。请严格依据提供的标题、出处和摘要，不要编造原文未给出的数字。\n"
                 "返回一个 JSON 对象，格式为：\n"
-                '{"overview": "3 到 4 句客观简洁的中文导读，概括本期主要技术方向与代表系统", '
-                '"highlights": ["3 到 6 个本期核心系统名或技术关键词"], '
+                '{"overview": "3 到 4 句客观简洁的中文导读，仅概括 items 中 relevant 为 true 的条目（不要提及被过滤的无关条目）", '
+                '"highlights": ["3 到 6 个来自 relevant=true 条目的核心系统名或技术关键词"], '
                 '"items": [ ...每条输入对应的对象... ]}\n'
                 f"items 中每个对象必须包含：\n{item_spec}\n"
                 f"输入数据：\n{json.dumps(compact_input, ensure_ascii=False)}"
@@ -212,7 +284,11 @@ def summarize_batch_with_gemini(
                 f"输入数据：\n{json.dumps(compact_input, ensure_ascii=False)}"
             )
 
-        result, used = call_gemini_json(prompt, api_key, models, timeout=timeout)
+        schema = SINGLE_CALL_SCHEMA if single_call else ITEMS_ARRAY_SCHEMA
+        result, used, u = call_gemini_json(prompt, api_key, models, timeout=timeout, response_schema=schema)
+        for k in usage:
+            usage[k] += u[k]
+
         if single_call and isinstance(result, dict):
             overview = str(result.get("overview", "")).strip()
             keywords = [str(x).strip() for x in (result.get("highlights") or []) if str(x).strip()][:6]
@@ -263,12 +339,14 @@ def summarize_batch_with_gemini(
             '"highlights": ["3 到 6 个本期高频或新出现的关键系统名/术语"]}。\n'
             f"列表：\n{json.dumps(brief_list, ensure_ascii=False)}"
         )
-        ov_res, _ = call_gemini_json(ov_prompt, api_key, [model_used, *models], timeout=timeout)
+        ov_res, _, u = call_gemini_json(ov_prompt, api_key, [model_used, *models], timeout=timeout, response_schema=OVERVIEW_SCHEMA)
+        for k in usage:
+            usage[k] += u[k]
         if isinstance(ov_res, dict):
             overview = str(ov_res.get("overview", "")).strip()
             keywords = [str(x).strip() for x in (ov_res.get("highlights") or []) if str(x).strip()][:6]
 
-    return model_used, overview, keywords
+    return model_used, overview, keywords, usage
 
 
 def format_links(it: dict[str, Any]) -> str:
@@ -294,6 +372,44 @@ def format_authors_inst(it: dict[str, Any]) -> str:
     return " | ".join(parts)
 
 
+def format_level_badges(it: dict[str, Any]) -> str:
+    """Build clean publication-level badges (CCF rank, publisher/carrier, status, score)."""
+    badges: list[str] = []
+    ccf = it.get("ccf_rank") or ""
+    vtype = it.get("venue_type") or ""
+    status = it.get("pub_status") or ""
+    score = it.get("score", 3)
+
+    if ccf:
+        badges.append(f"`{ccf}`")
+    if vtype:
+        badges.append(f"`{vtype}`")
+    if status and status not in vtype:
+        badges.append(f"`{status}`")
+    badges.append(f"`{score}/5`")
+    return " · ".join(badges)
+
+
+def format_duration(seconds: float | None) -> str:
+    if seconds is None or seconds < 0:
+        return "-"
+    sec = max(1, int(round(seconds)))
+    billed_min = max(1, math.ceil(sec / 60))
+    if sec < 60:
+        return f"{sec} 秒（CI 计费约 {billed_min} 分钟）"
+    m, s = divmod(sec, 60)
+    return f"{m} 分 {s} 秒（CI 计费约 {billed_min} 分钟）"
+
+
+def is_displayable_item(it: dict[str, Any]) -> bool:
+    if not it.get("relevant", True):
+        return False
+    # Exclude standalone dataset/code-archive artifacts (e.g. Zenodo packages)
+    if it.get("kind") == "artifact" or "zenodo" in (it.get("venue") or "").lower():
+        return False
+    return True
+
+
 def render_daily_page(
     batch_id: str,
     now_bjt: str,
@@ -304,57 +420,55 @@ def render_daily_page(
     keywords: list[str],
     errors: list[str],
     is_latest: bool = False,
+    ci_seconds: float | None = None,
+    usage: dict[str, int] | None = None,
 ) -> str:
-    relevant = [it for it in items if it.get("relevant", True)]
-    relevant.sort(key=lambda x: (x.get("score", 0), x.get("published_at", "")), reverse=True)
-    filtered_out = len(items) - len(relevant)
+    relevant = [it for it in items if is_displayable_item(it)]
+    ccf_order = {"CCF-A": 3, "CCF-B": 2, "CCF-C": 1}
+    relevant.sort(
+        key=lambda x: (x.get("score", 0), ccf_order.get(x.get("ccf_rank", ""), 0), x.get("published_at", "")),
+        reverse=True,
+    )
 
-    readme_link = "./README.md" if is_latest else "../README.md"
-    daily_link = f"./daily/{batch_id}.md" if is_latest else f"./{batch_id}.md"
-    title = f"最新一期 eBPF 日报（{batch_id}）" if is_latest else f"eBPF 日报 — {batch_id}"
+    readme_link = "../README.md"
+    guide_link = "../GUIDE.md"
+    heading = "eBPF 领域研究与工程动态"
+
+    meta_parts = [
+        f"期次: `{batch_id}`",
+        f"更新: {now_bjt}",
+        f"收录 **{len(relevant)}** 篇",
+        f"模型: `{model_used}`" if model_used else "模型: `规则元数据`",
+    ]
+    if ci_seconds is not None:
+        meta_parts.append(f"耗时: {format_duration(ci_seconds)}")
+    if usage and usage.get("calls"):
+        meta_parts.append(
+            f"Token: {usage.get('input_tokens', 0):,} 入 / {usage.get('output_tokens', 0):,} 出 ({usage['calls']} 次请求)"
+        )
+
+    nav_line = f"[返回日报主页]({readme_link}) · [级别与领域分类说明]({guide_link})"
 
     lines = [
-        f"# {title}",
+        f"# {heading}",
         "",
-        f"- **更新时间（北京时间）**：{now_bjt}",
-        f"- **本期收录**：{len(relevant)} 篇" + (f"（已过滤无关条目 {filtered_out} 条）" if filtered_out else ""),
-        f"- **正式发表更新**：{len(updates)} 篇",
-        f"- **摘要模型**：`{model_used}`" if model_used else "- **摘要模型**：`规则元数据（未启用 AI 摘要）`",
-        f"- **导航**：[返回日报主页]({readme_link})" + (f" · [本期永久归档]({daily_link})" if is_latest else " · [查看最新一期](../LATEST.md)"),
+        f"> {' · '.join(meta_parts)}",
+        f"> {nav_line}",
         "",
     ]
 
     if overview:
         lines.extend(["## 本期导读", "", overview, ""])
         if keywords:
-            lines.extend(["**本期关键词**：" + " / ".join(f"`{k}`" for k in keywords), ""])
+            lines.extend(["**关键词**：" + " / ".join(f"`{k}`" for k in keywords), ""])
 
     if updates:
         lines.extend(["## 预印本正式发表更新", ""])
         for u in updates:
+            ccf_tag = f" `{u['ccf_rank']}`" if u.get("ccf_rank") else ""
             lines.append(
-                f"- [{u['title']}]({u['url']})：`{u.get('previous_venue', 'preprint')}` → **{u['venue']}**（{u.get('venue_updated_at', '')}）"
+                f"- [{u['title']}]({u['url']})：`{u.get('previous_venue', 'preprint')}` → **{u['venue']}**{ccf_tag}（{u.get('venue_updated_at', '')}）"
             )
-        lines.append("")
-
-    # Quick Top highlights table for fast scanning
-    if relevant:
-        lines.extend(
-            [
-                "## 本期速览",
-                "",
-                "| 评分 | 方向 | 标题 | 出处 / 机构 | 一句话简介 |",
-                "| :---: | :---: | :--- | :--- | :--- |",
-            ]
-        )
-        for it in relevant:
-            t_name = TOPIC_META.get(it.get("topic", "net-obs"), ("其他", ""))[0]
-            venue = it.get("venue") or it.get("source") or "-"
-            insts = it.get("institutions") or []
-            org = f"{insts[0]} / {venue}" if (insts and insts[0] != venue) else venue
-            brief = (it.get("one_liner") or (it.get("abstract") or "")[:80]).replace("|", "\\|")
-            t_esc = it["title"].replace("|", "\\|")
-            lines.append(f"| `{it.get('score', 3)}/5` | {t_name} | [{t_esc}]({it['url']}) | {org.replace('|', '/')} | {brief} |")
         lines.append("")
 
     grouped: dict[str, list[dict[str, Any]]] = {}
@@ -365,37 +479,53 @@ def render_daily_page(
         t_items = grouped.get(topic_key, [])
         if not t_items:
             continue
-        title_zh, _ = TOPIC_META[topic_key]
-        lines.extend([f"## {title_zh}（{len(t_items)}）", ""])
+        title_zh, desc_zh = TOPIC_META[topic_key]
+        lines.extend(
+            [
+                "---",
+                "",
+                f"## {title_zh}（{len(t_items)}）",
+                "",
+                f"*{desc_zh}*",
+                "",
+            ]
+        )
         for idx, it in enumerate(t_items, 1):
-            kind_zh = KIND_LABELS.get(it.get("kind", "paper"), "文章")
+            badges = format_level_badges(it)
             venue = it.get("venue") or it.get("source") or "-"
             cats = ", ".join(it.get("categories") or [])
             cat_part = f" (`{cats}`)" if cats else ""
             tags = " ".join(f"`{t}`" for t in (it.get("tags") or [])[:5])
-            score = it.get("score", 3)
+            insts = it.get("institutions") or []
+            inst_part = f" · **机构**：{' / '.join(insts[:3])}" if insts else ""
 
             lines.append(f"### {idx}. [{it['title']}]({it['url']})")
-            lines.append(
-                f"- **类型**：{kind_zh} | **出处**：{venue}{cat_part} | **发布**：{it.get('published_at', '-')} | **收录**：{it.get('ingested_at_bjt', now_bjt)} | **评分**：`{score}/5`"
-            )
-            auth_inst = format_authors_inst(it)
-            if auth_inst:
-                lines.append(f"- {auth_inst}")
-            lines.append(f"- **链接**：{format_links(it)}" + (f" | **标签**：{tags}" if tags else ""))
+            lines.append(f"- **级别**：{badges}")
+            lines.append(f"- **出处**：{venue}{cat_part}{inst_part} · **发布**：{it.get('published_at', '-')}")
+            authors = it.get("authors") or []
+            if authors:
+                author_str = ", ".join(authors[:5]) + (" et al." if len(authors) > 5 else "")
+                lines.append(f"- **作者**：{author_str}")
+            if it.get("comment"):
+                lines.append(f"- **作者备注**：{it['comment']}")
 
-            if it.get("one_liner"):
-                lines.append(f"- **一句话简介**：{it['one_liner']}")
-            if it.get("method_summary"):
-                lines.append(f"- **内容概要**：{it['method_summary']}")
+            summary_text = ""
+            if it.get("one_liner") and it.get("method_summary"):
+                summary_text = f"{it['one_liner']} {it['method_summary']}"
+            elif it.get("one_liner"):
+                summary_text = it["one_liner"]
             elif it.get("abstract"):
-                lines.append(f"- **原文摘要**：{it['abstract'][:450]}{'...' if len(it['abstract']) > 450 else ''}")
+                summary_text = f"{it['abstract'][:360]}{'...' if len(it['abstract']) > 360 else ''}"
+            if summary_text:
+                lines.append(f"- **简介**：{summary_text}")
+
+            lines.append(f"- **链接**：{format_links(it)}" + (f" · **标签**：{tags}" if tags else ""))
 
             if it.get("one_liner") and it.get("abstract"):
                 lines.extend(
                     [
                         "",
-                        "<details><summary>展开原文摘要</summary>",
+                        "<details><summary>展开英文原摘要</summary>",
                         "",
                         it["abstract"],
                         "",
@@ -405,7 +535,7 @@ def render_daily_page(
             lines.append("")
 
     if errors:
-        lines.extend(["## 本次数据源告警", ""])
+        lines.extend(["---", "", "## 本次数据源告警", ""])
         for err in errors:
             lines.append(f"- {err}")
         lines.append("")
@@ -413,56 +543,92 @@ def render_daily_page(
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_readme(seen: dict[str, Any], now_bjt: str) -> str:
+def render_readme(seen: dict[str, Any], now_bjt: str, cfg: dict[str, Any] | None = None) -> str:
     batches_meta: dict[str, dict[str, Any]] = seen.get("batches", {})
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
+    ci_stats: dict[str, Any] = seen.get("ci_stats", {})
+    cur_month = datetime.now(BJT).strftime("%Y-%m")
+    month_stat = ci_stats.get(cur_month, {})
     daily_files = sorted(DAILY_DIR.glob("*.md"), reverse=True)
+
+    ci_note = ""
+    if month_stat:
+        runs = month_stat.get("runs", 0)
+        billed_min = month_stat.get("billed_minutes", 0)
+        total_sec = month_stat.get("total_seconds", 0)
+        ci_note = f" | 本月 CI 统计：运行 **{runs}** 次，耗时 **{total_sec}s**（计费约 **{billed_min} 分钟**）"
 
     lines = [
         "# eBPF Paper Daily",
         "",
-        "自动追踪 **eBPF** 领域学术论文、顶会录用与工程技术文章的开源日报（仅保留轻文本元数据、链接与中文简介，不存放 PDF 原文件）。",
+        "自动追踪 **eBPF** 领域学术论文, 顶会录用与工程技术文章的开源日报 (仅保留轻文本元数据, 链接与中文简介, 不存放 PDF 原文件).",
         "",
-        f"> 最后更新（北京时间）：**{now_bjt}** | [阅读最新一期日报（LATEST.md）](./LATEST.md)",
+        f"> 最后更新 (北京时间): **{now_bjt}**{ci_note} | [级别与领域分类说明 (GUIDE.md)](./GUIDE.md)",
         "",
         "## 往期日报",
         "",
-        "| 期号 / 日期 | 收录篇数 | 更新时间（北京时间） | 本期关键词 | 链接 |",
-        "| :--- | :---: | :--- | :--- | :---: |",
+        "| 期号 / 日期 | 收录篇数 | CI 耗时 | 更新时间 (北京时间) | 本期关键词 | 链接 |",
+        "| :--- | :---: | :---: | :--- | :--- | :---: |",
     ]
     if daily_files:
         for f in daily_files:
             bid = f.stem
             day_rel = [
                 it for it in items_map.values()
-                if it.get("batch_date") == bid and it.get("relevant", True)
+                if it.get("batch_date") == bid and is_displayable_item(it)
             ]
             meta = batches_meta.get(bid, {})
             ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", "-") for it in day_rel if it.get("ingested_at_bjt")), "-")
             kws = meta.get("keywords") or []
             kw_str = " / ".join(f"`{k}`" for k in kws[:5]) if kws else "-"
-            lines.append(f"| **{bid}** | {len(day_rel)} | {ts} | {kw_str} | [查看日报](./daily/{f.name}) |")
+            ci_s = meta.get("ci_seconds")
+            ci_col = f"{int(round(ci_s))}s" if isinstance(ci_s, (int, float)) else "-"
+            lines.append(f"| **{bid}** | {len(day_rel)} | {ci_col} | {ts} | {kw_str} | [查看日报](./daily/{f.name}) |")
     else:
-        lines.append("| - | 0 | 等待首次运行 | - | - |")
+        lines.append("| - | 0 | - | 等待首次运行 | - | - |")
+
+    ccf_cfg = (cfg or {}).get("ccf", {})
+    ccf_a = ", ".join(f"`{x}`" for x in (ccf_cfg.get("A") or [])[:18])
+    ccf_b = ", ".join(f"`{x}`" for x in (ccf_cfg.get("B") or [])[:16])
+    ccf_c = ", ".join(f"`{x}`" for x in (ccf_cfg.get("C") or [])[:12])
 
     lines.extend(
         [
             "",
-            "## 追踪方向",
+            "## 追踪方向与收录等级",
             "",
             "- **AI × eBPF**：GPU / `gpu_ext` / LLM 推理、AI Agent 安全沙箱与策略搜索、LLM 生成与验证 eBPF",
             "- **内核扩展**：`sched_ext`、`cache_ext`、`autonuma_ext`、`bpf_fault`、`io_uring`、内核存储与数据库",
             "- **验证与安全**：Verifier 形式化验证、JIT 安全、溯源安全、混沌故障注入、TEE 机密计算",
             "- **网络与可观测**：XDP / TC、持续 Profiling、OpenTelemetry、DPU、5G / 边缘 / Windows / Wasm",
             "",
-            "## 自部署与历史回溯测试",
+            "- **级别标识**：`CCF-A / B / C`、`IEEE 期刊/会议`、`ACM 会议`、`USENIX 会议`、`已发表`、`已录用`（arXiv 作者备注）、`arXiv 预印本`、`工程博客`。",
+            "",
+            "<details><summary>展开 CCF-A / B / C 自动匹配清单（可在 radar/config.toml 中增删）</summary>",
+            "",
+            f"- **CCF-A**：{ccf_a or '见 radar/config.toml'}",
+            f"- **CCF-B**：{ccf_b or '见 radar/config.toml'}",
+            f"- **CCF-C**：{ccf_c or '见 radar/config.toml'}",
+            "",
+            "</details>",
+            "",
+            "## 自部署与按时间段回溯",
             "",
             "- **GitHub Secrets**（全部可选）：`GEMINI_API_KEY`（中文简介与分类）、`OPENALEX_API_KEY`（提升 OpenAlex 配额）、`GITEE_TOKEN` + `GITEE_REPO`（镜像同步）。",
-            "- **按时间段批量回溯**：在 `radar/config.toml` 的 `[schedule]` 中填写 `months`（如 `[\"2026-01\", \"2026-02\", \"2026-03\"]`）或 `ranges`，推送一次即可在单次 CI 中全部抓完，已抓期号自动跳过。",
+            "- **定时与历史回溯**: 默认每周一北京时间 09:15 自动更新; 如需批量回溯历史月份, 在 `radar/config.toml` 的 `[schedule]` 填好 `months` 或 `ranges`, 推上去后在 Actions 页面点一次 `Run workflow` 即可在单次 CI 中全部抓完 (已抓期号自动跳过).",
             "",
         ]
     )
     return "\n".join(lines)
+
+
+def backfill_ccf_and_status(seen: dict[str, Any], cfg: dict[str, Any]) -> None:
+    ccf_cfg = cfg.get("ccf", {})
+    for it in seen.get("items", {}).values():
+        status, ccf, vtype = fetch_mod.classify_pub_status_and_ccf(it, ccf_cfg)
+        it["pub_status"] = status
+        it["ccf_rank"] = ccf
+        it["venue_type"] = vtype
 
 
 def process_pending_batch(
@@ -470,16 +636,20 @@ def process_pending_batch(
     seen: dict[str, Any],
     batch_id: str,
     errors: list[str] | None = None,
+    batch_start_ts: float | None = None,
 ) -> bool:
     """Summarize unsummarized items for a single batch_id and write daily/<batch_id>.md."""
+    t0 = batch_start_ts if batch_start_ts is not None else time.time()
     gem_cfg = cfg.get("gemini", {})
-    models = gem_cfg.get("models", ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"])
-    batch_size = int(gem_cfg.get("batch_size", 15))
+    models = gem_cfg.get("models", ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"])
+    batch_size = int(gem_cfg.get("batch_size", 8))
     timeout = int(gem_cfg.get("timeout", 45))
 
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
     batches_meta: dict[str, dict[str, Any]] = seen.setdefault("batches", {})
     now_bjt = format_bjt(utc_now())
+
+    backfill_ccf_and_status(seen, cfg)
 
     pending = [
         it for it in items_map.values()
@@ -495,11 +665,15 @@ def process_pending_batch(
     model_used = ""
     overview = ""
     keywords: list[str] = []
+    usage: dict[str, int] = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
     if api_key and pending:
         print(f"[INFO] [{batch_id}] Calling Gemini API for {len(pending)} items...", flush=True)
-        model_used, overview, keywords = summarize_batch_with_gemini(pending, api_key, models, batch_size, timeout)
+        model_used, overview, keywords, usage = summarize_batch_with_gemini(pending, api_key, models, batch_size, timeout)
         if model_used:
-            print(f"[INFO] [{batch_id}] Gemini done with model: {model_used}", flush=True)
+            print(
+                f"[INFO] [{batch_id}] Gemini done ({model_used}) | calls={usage['calls']} in={usage['input_tokens']} out={usage['output_tokens']}",
+                flush=True,
+            )
         else:
             print(f"[WARN] [{batch_id}] Gemini unavailable; using rule metadata fallback.", file=sys.stderr, flush=True)
     elif pending:
@@ -510,11 +684,14 @@ def process_pending_batch(
     for it in updates:
         it.pop("venue_update_batch", None)
 
+    elapsed = round(time.time() - t0, 1)
     batches_meta[batch_id] = {
         "updated_bjt": now_bjt,
         "model": model_used,
         "overview": overview,
         "keywords": keywords,
+        "ci_seconds": elapsed,
+        "usage": usage,
     }
 
     DAILY_DIR.mkdir(parents=True, exist_ok=True)
@@ -531,30 +708,13 @@ def process_pending_batch(
             keywords=keywords,
             errors=errors if errors is not None else seen.get("last_fetch_errors", []),
             is_latest=False,
+            ci_seconds=elapsed,
+            usage=usage,
         ),
         encoding="utf-8",
     )
 
-    all_batch_ids = sorted({it.get("batch_date") for it in items_map.values() if it.get("batch_date")})
-    latest_bid = all_batch_ids[-1] if all_batch_ids else batch_id
-    if latest_bid == batch_id or not LATEST_PATH.exists():
-        l_items = [it for it in items_map.values() if it.get("batch_date") == latest_bid]
-        l_meta = batches_meta.get(latest_bid, {})
-        LATEST_PATH.write_text(
-            render_daily_page(
-                batch_id=latest_bid,
-                now_bjt=l_meta.get("updated_bjt", now_bjt),
-                items=l_items,
-                updates=updates if latest_bid == batch_id else [],
-                model_used=l_meta.get("model", ""),
-                overview=l_meta.get("overview", ""),
-                keywords=l_meta.get("keywords", []),
-                errors=(errors if errors is not None else seen.get("last_fetch_errors", [])) if latest_bid == batch_id else [],
-                is_latest=True,
-            ),
-            encoding="utf-8",
-        )
-    print(f"[INFO] [{batch_id}] Wrote {daily_file.relative_to(ROOT)}", flush=True)
+    print(f"[INFO] [{batch_id}] Wrote {daily_file.relative_to(ROOT)} ({elapsed}s)", flush=True)
     return True
 
 
@@ -566,6 +726,7 @@ def main() -> int:
 
     cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
     seen = load_seen()
+    backfill_ccf_and_status(seen, cfg)
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
     batches_meta: dict[str, dict[str, Any]] = seen.setdefault("batches", {})
     now_bjt = format_bjt(utc_now())
@@ -579,21 +740,15 @@ def main() -> int:
             model_used = meta.get("model") or next((it.get("summary_model", "") for it in day_items if it.get("summary_model")), "")
             bjt_ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", now_bjt) for it in day_items if it.get("ingested_at_bjt")), now_bjt)
             (DAILY_DIR / f"{bid}.md").write_text(
-                render_daily_page(bid, bjt_ts, day_items, [], model_used, meta.get("overview", ""), meta.get("keywords", []), [], is_latest=False),
+                render_daily_page(
+                    bid, bjt_ts, day_items, [], model_used, meta.get("overview", ""), meta.get("keywords", []), [],
+                    is_latest=False, ci_seconds=meta.get("ci_seconds"), usage=meta.get("usage"),
+                ),
                 encoding="utf-8",
             )
-        if batch_ids:
-            latest_bid = batch_ids[-1]
-            day_items = [it for it in items_map.values() if it.get("batch_date") == latest_bid]
-            meta = batches_meta.get(latest_bid, {})
-            model_used = meta.get("model") or next((it.get("summary_model", "") for it in day_items if it.get("summary_model")), "")
-            bjt_ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", now_bjt) for it in day_items if it.get("ingested_at_bjt")), now_bjt)
-            LATEST_PATH.write_text(
-                render_daily_page(latest_bid, bjt_ts, day_items, [], model_used, meta.get("overview", ""), meta.get("keywords", []), [], is_latest=True),
-                encoding="utf-8",
-            )
-        README_PATH.write_text(render_readme(seen, now_bjt), encoding="utf-8")
-        print(f"[INFO] Rebuilt daily/ ({len(batch_ids)} reports), LATEST.md, and README.md", flush=True)
+        save_seen(seen)
+        README_PATH.write_text(render_readme(seen, now_bjt, cfg=cfg), encoding="utf-8")
+        print(f"[INFO] Rebuilt daily/ ({len(batch_ids)} reports) and README.md", flush=True)
         return 0
 
     pending_batches = sorted({
@@ -606,7 +761,7 @@ def main() -> int:
             changed = True
     if changed:
         save_seen(seen)
-        README_PATH.write_text(render_readme(seen, now_bjt), encoding="utf-8")
+        README_PATH.write_text(render_readme(seen, now_bjt, cfg=cfg), encoding="utf-8")
         print(f"[INFO] Updated {README_PATH.name}", flush=True)
     else:
         print("[INFO] No pending items to summarize.", flush=True)

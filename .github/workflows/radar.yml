@@ -1,7 +1,7 @@
 name: eBPF Paper Daily
 
 on:
-  # 修改配置或脚本并 push 后自动执行一次（在单次 CI 中批量处理 config.toml 里的所有未抓窗口）
+  # 阶段一测试用: 改动配置或脚本推上去立刻自动跑, 无需手动点按钮 (阶段二测定时触发时会删掉此项)
   push:
     branches: [main]
     paths:
@@ -9,8 +9,7 @@ on:
       - 'radar/*.py'
       - '.github/workflows/radar.yml'
   schedule:
-    # Daily at 09:15 Beijing Time (01:15 UTC). For weekly: '15 1 * * 1'
-    - cron: '15 1 * * *'
+    - cron: '15 1 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -34,11 +33,14 @@ jobs:
         env:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python3 radar/run.py
+        run: |
+          export CI_START_EPOCH=$(date +%s)
+          python3 radar/run.py
+          python3 format.py daily/ README.md GUIDE.md
 
       - name: Commit updates to GitHub
         run: |
-          git add radar/seen.json daily/ LATEST.md README.md
+          git add radar/seen.json daily/ README.md GUIDE.md
           if ! git diff --cached --quiet; then
             BJT_TIME=$(python3 -c 'from datetime import datetime, timezone, timedelta; dt=datetime.now(timezone(timedelta(hours=8))); wd=["星期一","星期二","星期三","星期四","星期五","星期六","星期日"][dt.weekday()]; print(dt.strftime(f"%Y年%m月%d日 {wd} %H:%M:%S"))')
             git config user.name "github-actions[bot]"
