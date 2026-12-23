@@ -1,0 +1,218 @@
+[general]
+# Default lookback window in days (used when --days is not passed)
+default_days = 8
+
+# Maximum items shown in a single alert email (all items are still saved to inbox/)
+max_email_items = 15
+
+# Strong eBPF anchor terms to prevent false positives (word-boundary matched, case-insensitive)
+anchor_terms = [
+  "eBPF",
+  "XDP",
+  "uXDP",
+  "sched_ext",
+  "cache_ext",
+  "gpu_ext",
+  "bpf_fault",
+  "libbpf",
+  "bpftrace",
+  "bpftime",
+  "uBPF",
+  "BPF-LSM",
+  "BPF_LSM",
+  "BPF-DB",
+  "BPF verifier",
+  "BPF JIT",
+  "Berkeley Packet Filter",
+  "Cilium",
+  "Tetragon",
+  "Falco",
+  "Beyla",
+]
+
+# Obvious non-systems collisions (band-pass filter, biology, etc.)
+exclude_terms = [
+  "band-pass filter",
+  "bandpass filter",
+  "bisphenol F",
+  "bronchopleural fistula",
+]
+
+# Top systems/networking/security venues receive a rule-score boost
+top_venues = [
+  "OSDI",
+  "SOSP",
+  "SIGCOMM",
+  "NSDI",
+  "EuroSys",
+  "USENIX",
+  "SIGMOD",
+  "FAST",
+  "ASPLOS",
+  "CCS",
+  "NDSS",
+  "Oakland",
+  "eBPF",
+  "CoNEXT",
+  "ATC",
+  "IMC",
+]
+
+[buckets]
+# 4 core eBPF directions used for preliminary grouping before AGY summarizes
+ai-ebpf = [
+  "gpu_ext",
+  "GPU",
+  "CUDA",
+  "LLM",
+  "agent",
+  "AI",
+  "inference",
+  "RDMA",
+  "RoCE",
+  "InfiniBand",
+  "NCCL",
+  "incast",
+  "prompt",
+  "sandbox",
+  "provenance",
+  "AgentSight",
+  "Kgent",
+  "synthesis",
+  "vector database",
+]
+
+kernel-ext = [
+  "sched_ext",
+  "cache_ext",
+  "autonuma_ext",
+  "bpf_fault",
+  "BPF arena",
+  "io_uring",
+  "NUMA",
+  "page cache",
+  "page fault",
+  "scheduler",
+  "storage",
+  "compaction",
+  "BPF-DB",
+  "database",
+  "NVMe",
+  "Asterinas",
+  "Rust",
+  "struct_ops",
+]
+
+verify-sec = [
+  "verifier",
+  "proof-carrying",
+  "formal",
+  "semantics",
+  "JIT",
+  "CVE",
+  "vulnerability",
+  "fuzzing",
+  "chaos",
+  "fault injection",
+  "TEE",
+  "confidential",
+  "TDX",
+  "SEV",
+  "CCA",
+  "sandbox",
+  "isolation",
+  "BPF-LSM",
+  "security",
+]
+
+net-obs = [
+  "XDP",
+  "uXDP",
+  "TC",
+  "Katran",
+  "Cilium",
+  "service mesh",
+  "Envoy",
+  "DDoS",
+  "UDP flood",
+  "flow protection",
+  "profiling",
+  "OpenTelemetry",
+  "OTel",
+  "Beyla",
+  "tracing",
+  "observability",
+  "SmartNIC",
+  "DPU",
+  "BlueField",
+  "5G",
+  "UPF",
+  "edge",
+  "Windows",
+  "Wasm",
+  "WebAssembly",
+  "serverless",
+  "automotive",
+]
+
+[arxiv]
+enabled = true
+max_results = 40
+timeout = 20
+queries = [
+  "all:eBPF",
+  "all:XDP",
+  "all:\"Berkeley Packet Filter\"",
+  "all:sched_ext",
+  "all:cache_ext",
+  "all:gpu_ext",
+  "all:bpf_fault",
+  "all:libbpf",
+  "all:\"BPF verifier\"",
+]
+
+[openalex]
+enabled = true
+per_page = 25
+timeout = 25
+# Tip: set optional OPENALEX_API_KEY secret (free account = $1/day budget) for higher reliability on shared GitHub runners
+search_terms = [
+  "eBPF",
+  "sched_ext OR cache_ext OR gpu_ext OR bpf_fault",
+]
+
+[[rss]]
+name = "eBPF.io Blog"
+url = "https://ebpf.io/blog/rss.xml"
+kind = "blog"
+require_anchor = false
+timeout = 12
+enabled = true
+
+[[rss]]
+name = "Cloudflare eBPF"
+url = "https://blog.cloudflare.com/tag/ebpf/rss/"
+kind = "blog"
+require_anchor = false
+enabled = true
+
+[[rss]]
+name = "Paul Chaignon"
+url = "https://pchaigno.github.io/feed.xml"
+kind = "blog"
+require_anchor = false
+enabled = true
+
+[[rss]]
+name = "Cilium Blog"
+url = "https://cilium.io/blog/rss.xml"
+kind = "blog"
+require_anchor = true
+enabled = true
+
+[[rss]]
+name = "LWN.net"
+url = "https://lwn.net/headlines/rss"
+kind = "news"
+require_anchor = true
+enabled = true

@@ -1,0 +1,66 @@
+name: eBPF Radar Fetch
+
+on:
+  schedule:
+    # UTC 01:00 every Monday = Beijing time Monday 09:00
+    - cron: '0 1 * * 1'
+    # Want daily cloud collection instead? Uncomment below and set default DAYS to "3":
+    # - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Lookback window in days'
+        required: false
+        default: '8'
+      send_email:
+        description: 'Send lightweight alert email (requires SMTP secrets)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ebpf-radar-fetch
+  cancel-in-progress: false
+
+jobs:
+  fetch-and-notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch latest eBPF papers & articles
+        env:
+          DAYS: ${{ github.event.inputs.days || '8' }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+        run: python3 radar/fetch.py --days "$DAYS"
+
+      - name: Send optional alert email
+        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.send_email == 'true' }}
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python3 radar/notify.py
+
+      - name: Commit inbox and seen ledger
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add radar/seen.json inbox/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(radar): fetch $(date -u +%Y-%m-%d)"
+            git push
+          else
+            echo "No new items to commit."
+          fi
