@@ -1,15 +1,12 @@
 name: eBPF Paper Daily
 
 on:
-  # 阶段一测试用: 改动配置或脚本推上去立刻自动跑, 无需手动点按钮 (阶段二测定时触发时会删掉此项)
-  push:
-    branches: [main]
-    paths:
-      - 'radar/config.toml'
-      - 'radar/*.py'
-      - '.github/workflows/radar.yml'
+  # 阶段二纯定时自动触发测试 (UTC = 北京时间 - 8h, 均避开整点/半点):
+  #   - 28 8 23 12 * -> 2026-12-23 16:28 (UTC+8) 自动抓取 2026-06
+  #   - 43 8 23 12 * -> 2026-12-23 16:43 (UTC+8) 自动抓取 2026-07
   schedule:
-    - cron: '15 1 * * 1'
+    - cron: '28 8 23 12 *'
+    - cron: '43 8 23 12 *'
   workflow_dispatch:
 
 permissions:

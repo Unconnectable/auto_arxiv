@@ -4,16 +4,20 @@ default_days = 14
 
 # 配置要批量抓取的历史月份(YYYY-MM), 已抓期号会自动跳过
 months = [
-  "2026-05",
+  "2026-06",
+  "2026-07",
 ]
 
 # 自定义日期段, 格式: [["2026-04-01", "2026-04-15"]]
 ranges = []
 
-# 单次运行最多处理的历史期号数 (0 表示不限; 阶段二测定时触发时可设为 1)
-max_batches_per_run = 0
+# 单次运行最多处理的历史期号数 (0 表示不限; 阶段二测定时触发设为 1, 每次定时跑 1 个月)
+max_batches_per_run = 1
 
 [general]
+# 是否在日报 Markdown 中附带英文原摘要折叠块 (Typora 下默认展开较长, 建议保持 false)
+include_abstract = false
+
 # Strong eBPF anchor terms (word-boundary matched, case-insensitive)
 anchor_terms = [
   "eBPF",
@@ -320,6 +324,15 @@ C = [
   "Distributed Computing and Networking",
   "ISPASS",
   "IEEE International Symposium on Performance Analysis of Systems and Software",
+  "International Conference on Communications",
+  "GLOBECOM",
+  "Global Communications Conference",
+  "IFIP Networking",
+  "IFIP Networking Conference",
+  "ICST",
+  "International Conference on Software Testing, Verification and Validation",
+  "CCGrid",
+  "Cluster, Cloud and Internet Computing",
   "WCNC",
   "IEEE Wireless Communications and Networking Conference",
   "IEEE Transactions on Network and Service Management",

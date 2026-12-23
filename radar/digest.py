@@ -419,6 +419,7 @@ def render_daily_page(
     is_latest: bool = False,
     ci_seconds: float | None = None,
     usage: dict[str, int] | None = None,
+    include_abstract: bool = False,
 ) -> str:
     relevant = [it for it in items if is_displayable_item(it)]
     ccf_order = {"CCF-A": 3, "CCF-B": 2, "CCF-C": 1}
@@ -460,12 +461,16 @@ def render_daily_page(
             lines.extend(["**关键词**: " + " / ".join(f"`{k}`" for k in keywords), ""])
 
     if updates:
-        lines.extend(["## 预印本正式发表更新", ""])
+        lines.extend(["## 往期初稿已正式发表", ""])
         for u in updates:
             ccf_tag = f" `{u['ccf_rank']}`" if u.get("ccf_rank") else ""
-            lines.append(
-                f"- [{u['title']}]({u['url']}): `{u.get('previous_venue', 'preprint')}` → **{u['venue']}**{ccf_tag} ({u.get('venue_updated_at', '')})"
-            )
+            orig_batch = u.get("batch_date") or ""
+            prev_v = u.get("previous_venue") or "预印本"
+            if orig_batch and orig_batch != batch_id:
+                origin_note = f"之前在 [{orig_batch}](./{orig_batch}.md) 收录时还是 {prev_v} 初稿, 现已正式发表在 **{u['venue']}**{ccf_tag}."
+            else:
+                origin_note = f"原为 {prev_v} 初稿, 现已正式发表在 **{u['venue']}**{ccf_tag}."
+            lines.append(f"- [{u['title']}]({u['url']}): {origin_note}")
         lines.append("")
 
     grouped: dict[str, list[dict[str, Any]]] = {}
@@ -521,7 +526,7 @@ def render_daily_page(
 
             lines.append(f"- **链接**: {format_links(it)}" + (f" · **标签**: {tags}" if tags else ""))
 
-            if it.get("one_liner") and it.get("abstract"):
+            if include_abstract and it.get("one_liner") and it.get("abstract"):
                 lines.extend(
                     [
                         "",
@@ -587,11 +592,6 @@ def render_readme(seen: dict[str, Any], now_bjt: str, cfg: dict[str, Any] | None
     else:
         lines.append("| - | 0 | - | 等待首次运行 | - | - |")
 
-    ccf_cfg = (cfg or {}).get("ccf", {})
-    ccf_a = ", ".join(f"`{x}`" for x in (ccf_cfg.get("A") or []))
-    ccf_b = ", ".join(f"`{x}`" for x in (ccf_cfg.get("B") or []))
-    ccf_c = ", ".join(f"`{x}`" for x in (ccf_cfg.get("C") or []))
-
     lines.extend(
         [
             "",
@@ -602,15 +602,7 @@ def render_readme(seen: dict[str, Any], now_bjt: str, cfg: dict[str, Any] | None
             "- **验证与安全**: Verifier 形式化验证, JIT 安全, 溯源安全, 混沌故障注入, TEE 机密计算",
             "- **网络与可观测**: XDP / TC, 持续 Profiling, OpenTelemetry, DPU, 5G / 边缘 / Windows / Wasm",
             "",
-            "- **级别标识**: `CCF-A / B / C`, `IEEE 期刊/会议`, `ACM 会议`, `USENIX 会议`, `已发表`, `已录用` (arXiv 作者备注), `arXiv 预印本`, `工程博客`.",
-            "",
-            "<details><summary>展开 CCF-A / B / C 自动匹配清单 (可在 radar/config.toml 中增删)</summary>",
-            "",
-            f"- **CCF-A**: {ccf_a or '见 radar/config.toml'}",
-            f"- **CCF-B**: {ccf_b or '见 radar/config.toml'}",
-            f"- **CCF-C**: {ccf_c or '见 radar/config.toml'}",
-            "",
-            "</details>",
+            "- **级别与评分**: 自动标识 `CCF-A / B / C`, `IEEE 期刊/会议`, `ACM 会议`, `USENIX 会议`, `已发表`, `已录用`, `arXiv 预印本`, `工程博客` 及 `1/5 ~ 5/5` 推荐分. 完整说明见 [GUIDE.md](./GUIDE.md), CCF 匹配清单可在 [radar/config.toml](./radar/config.toml) 中增删.",
             "",
             "## 自部署与按时间段回溯",
             "",
@@ -627,6 +619,8 @@ def backfill_ccf_and_status(seen: dict[str, Any], cfg: dict[str, Any]) -> None:
     for it in seen.get("items", {}).values():
         if it.get("venue"):
             it["venue"] = fetch_mod.normalize_venue_name(it["venue"])
+        if it.get("kind") == "paper" and not fetch_mod.is_formal_venue(it.get("venue")):
+            it["kind"] = "preprint"
         existing_codes = [u for u in (it.get("code_urls") or []) if "zenodo.org" not in u.lower()]
         extra_codes = fetch_mod.extract_code_urls(it.get("comment", ""))
         merged_codes = list(dict.fromkeys([*existing_codes, *extra_codes]))[:3]
@@ -640,7 +634,12 @@ def backfill_ccf_and_status(seen: dict[str, Any], cfg: dict[str, Any]) -> None:
         it["venue_type"] = vtype
 
 
-def rewrite_batch_file(seen: dict[str, Any], batch_id: str, fallback_bjt: str) -> None:
+def rewrite_batch_file(
+    seen: dict[str, Any],
+    batch_id: str,
+    fallback_bjt: str,
+    include_abstract: bool = False,
+) -> None:
     """Re-render a single existing daily/<batch_id>.md from seen.json."""
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
     batches_meta: dict[str, dict[str, Any]] = seen.get("batches", {})
@@ -648,13 +647,14 @@ def rewrite_batch_file(seen: dict[str, Any], batch_id: str, fallback_bjt: str) -
     meta = batches_meta.get(batch_id, {})
     model_used = meta.get("model") or next((it.get("summary_model", "") for it in day_items if it.get("summary_model")), "")
     bjt_ts = meta.get("updated_bjt") or next((it.get("ingested_at_bjt", fallback_bjt) for it in day_items if it.get("ingested_at_bjt")), fallback_bjt)
+    saved_updates = meta.get("venue_upgrades") or []
     DAILY_DIR.mkdir(parents=True, exist_ok=True)
     (DAILY_DIR / f"{batch_id}.md").write_text(
         render_daily_page(
             batch_id=batch_id,
             now_bjt=bjt_ts,
             items=day_items,
-            updates=[],
+            updates=saved_updates,
             model_used=model_used,
             overview=meta.get("overview", ""),
             keywords=meta.get("keywords", []),
@@ -662,6 +662,7 @@ def rewrite_batch_file(seen: dict[str, Any], batch_id: str, fallback_bjt: str) -
             is_latest=False,
             ci_seconds=meta.get("ci_seconds"),
             usage=meta.get("usage"),
+            include_abstract=include_abstract,
         ),
         encoding="utf-8",
     )
@@ -677,6 +678,7 @@ def process_pending_batch(
     """Summarize unsummarized items for a single batch_id and write daily/<batch_id>.md."""
     t0 = batch_start_ts if batch_start_ts is not None else time.time()
     gem_cfg = cfg.get("gemini", {})
+    include_abstract = bool(cfg.get("general", {}).get("include_abstract", False))
     models = gem_cfg.get("models", ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"])
     batch_size = int(gem_cfg.get("batch_size", 8))
     timeout = int(gem_cfg.get("timeout", 45))
@@ -732,10 +734,24 @@ def process_pending_batch(
             it["summarized"] = True
 
     affected_old_batches: set[str] = set()
+    upgrade_records: list[dict[str, Any]] = list(prev_meta.get("venue_upgrades") or [])
+    seen_upg_urls = {r.get("url") for r in upgrade_records}
     for it in updates:
         old_bid = it.get("batch_date")
         if old_bid and old_bid != batch_id:
             affected_old_batches.add(old_bid)
+        if it.get("url") not in seen_upg_urls:
+            upgrade_records.append(
+                {
+                    "title": it["title"],
+                    "url": it["url"],
+                    "batch_date": old_bid or "",
+                    "previous_venue": it.get("previous_venue") or "预印本",
+                    "venue": it.get("venue") or "",
+                    "ccf_rank": it.get("ccf_rank") or "",
+                }
+            )
+            seen_upg_urls.add(it.get("url"))
         it.pop("venue_update_batch", None)
 
     elapsed = round(time.time() - t0, 1)
@@ -746,6 +762,7 @@ def process_pending_batch(
         "keywords": keywords,
         "ci_seconds": elapsed,
         "usage": usage,
+        "venue_upgrades": upgrade_records,
     }
 
     DAILY_DIR.mkdir(parents=True, exist_ok=True)
@@ -755,7 +772,7 @@ def process_pending_batch(
             batch_id=batch_id,
             now_bjt=now_bjt,
             items=batch_items,
-            updates=updates,
+            updates=upgrade_records,
             model_used=model_used,
             overview=overview,
             keywords=keywords,
@@ -763,12 +780,13 @@ def process_pending_batch(
             is_latest=False,
             ci_seconds=elapsed,
             usage=usage,
+            include_abstract=include_abstract,
         ),
         encoding="utf-8",
     )
 
     for old_bid in sorted(affected_old_batches):
-        rewrite_batch_file(seen, old_bid, now_bjt)
+        rewrite_batch_file(seen, old_bid, now_bjt, include_abstract=include_abstract)
         print(f"[INFO] [{batch_id}] Refreshed upgraded venue in daily/{old_bid}.md", flush=True)
 
     print(f"[INFO] [{batch_id}] Wrote {daily_file.relative_to(ROOT)} ({elapsed}s)", flush=True)
@@ -782,6 +800,7 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
+    include_abstract = bool(cfg.get("general", {}).get("include_abstract", False))
     seen = load_seen()
     backfill_ccf_and_status(seen, cfg)
     items_map: dict[str, dict[str, Any]] = seen.get("items", {})
@@ -792,7 +811,7 @@ def main() -> int:
     if args.rebuild_only:
         batch_ids = sorted({it.get("batch_date") for it in items_map.values() if it.get("batch_date")})
         for bid in batch_ids:
-            rewrite_batch_file(seen, bid, now_bjt)
+            rewrite_batch_file(seen, bid, now_bjt, include_abstract=include_abstract)
         save_seen(seen)
         README_PATH.write_text(render_readme(seen, now_bjt, cfg=cfg), encoding="utf-8")
         print(f"[INFO] Rebuilt daily/ ({len(batch_ids)} reports) and README.md", flush=True)

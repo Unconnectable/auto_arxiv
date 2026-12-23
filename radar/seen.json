@@ -60,7 +60,17 @@
         "calls": 11,
         "input_tokens": 17436,
         "output_tokens": 5757
-      }
+      },
+      "venue_upgrades": [
+        {
+          "batch_date": "2026-03",
+          "ccf_rank": "CCF-C",
+          "previous_venue": "arXiv",
+          "title": "eBeeMetrics: An eBPF-based Library Framework for Feedback-free Observability of QoS Metrics",
+          "url": "https://arxiv.org/abs/2603.25067",
+          "venue": "IEEE International Symposium on Performance Analysis of Systems and Software (ISPASS)"
+        }
+      ]
     },
     "2026-05": {
       "ci_seconds": 100.0,
@@ -79,7 +89,17 @@
         "calls": 13,
         "input_tokens": 24434,
         "output_tokens": 9320
-      }
+      },
+      "venue_upgrades": [
+        {
+          "batch_date": "2026-03",
+          "ccf_rank": "CCF-A",
+          "previous_venue": "arXiv",
+          "title": "RESYSTANCE: Unleashing Hidden Performance of Compaction in LSM-trees via eBPF",
+          "url": "https://arxiv.org/abs/2603.05162",
+          "venue": "IEEE International Conference on Data Engineering (ICDE)"
+        }
+      ]
     },
     "2026-12-23": {
       "keywords": [
@@ -1086,7 +1106,7 @@
       "uid": "doi:10.1007/978-981-95-8318-8_39",
       "url": "https://doi.org/10.1007/978-981-95-8318-8_39",
       "venue": "Communications in computer and information science",
-      "venue_type": "Springer 论文"
+      "venue_type": "Springer 会议"
     },
     "doi:10.1007/978-981-95-8417-8_34": {
       "abstract": "",
@@ -1216,7 +1236,7 @@
       "uid": "doi:10.1016/j.comnet.2026.112383",
       "url": "https://doi.org/10.1016/j.comnet.2026.112383",
       "venue": "Computer Networks",
-      "venue_type": "Elsevier 论文"
+      "venue_type": "Elsevier 期刊"
     },
     "doi:10.1109/access.2026.3692203": {
       "abstract": "Recent crypto ransomware can amplify damage within minutes by combining highly parallel encryption with fast file replacement. Because detection latency cannot be reduced to zero even with accurate detectors, effective defense requires damage mitigation that secures recoverability ahead of encryption progress. This paper extends the Real-time Open-File Backup System (ROFBS), which creates backups upon file open events, and addresses cases where ROFBS fails under high-throughput or bursty encryption. The failure is modeled as a Fundamental Time-Scale Mismatch, where the backup completion time exceeds the effective time window before plaintext becomes irreversibly unavailable. To restore temporal slack without relying solely on faster backups, the paper proposes Time-Scale Reconfiguration (TSR), which intervenes in encryption execution timing and compute-resource allocation. TSR is implemented as ROFBS-TSR using extended Berkeley Packet Filter (eBPF) to observe protected-file open events and to apply modular delay controls. Evaluated controls include process suspension, CPU-share throttling via cgroup v2, schedulerlayer control via sched_ext (SCX with scx_flatcg), and CPU-parallelism throttling via cpuset. Experiments on multiple Linux ransomware samples (Sodinokibi, IceFire, HelloKitty, AvosLocker, Conti, Monti, REvil, and LockBit 3.0) quantify backup completion, encrypted-ta...",
@@ -1371,7 +1391,7 @@
       "pdf_url": "",
       "pub_status": "已发表",
       "published_at": "2026-05-01",
-      "relevant": true,
+      "relevant": false,
       "score": 3,
       "source": "OpenAlex",
       "summarized": true,
@@ -1388,7 +1408,7 @@
       "uid": "doi:10.1109/ccgridw69005.2026.00033",
       "url": "https://doi.org/10.1109/ccgridw69005.2026.00033",
       "venue": "IEEE International Symposium on Cluster, Cloud and Internet Computing Workshops (CCGridW)",
-      "venue_type": "IEEE 会议"
+      "venue_type": "IEEE Workshop"
     },
     "doi:10.1109/cnml68938.2026.11453130": {
       "abstract": "This paper presents a Zero Trust Network Access (ZTNA) system for university campus networks, designed to overcome the limitations of traditional perimeter security. The architecture integrates with the campus mobile ecosystem, employing a dynamic trust scoring model powered by machine learning (XGBoost) to enable real-time, context-aware authorization. It features an eBPF-optimized gateway for high performance and implements hardware-bound application identity to prevent credential theft. Experimental results show the system reduces connection latency by 73% compared to legacy VPNs, maintains high throughput with minimal overhead (<5%), and effectively blocks simulated attacks with a 92.3% detection rate. The study demonstrates ZTNA as a practical solution for securing campus digital services.",
@@ -1580,7 +1600,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.1109/icc59461.2026.11587014",
@@ -1626,7 +1646,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.1109/icc59461.2026.11587289",
@@ -1670,7 +1690,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.1109/icc59461.2026.11587421",
@@ -1715,7 +1735,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.1109/icc59461.2026.11587595",
@@ -1758,7 +1778,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.1109/icc59461.2026.11588000",
@@ -1942,7 +1962,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [
         "https://github.com/dariofad/river"
       ],
@@ -2306,7 +2326,7 @@
       "uid": "doi:10.1109/mic.2026.3692726",
       "url": "https://doi.org/10.1109/mic.2026.3692726",
       "venue": "IEEE Internet Computing",
-      "venue_type": "IEEE 论文"
+      "venue_type": "IEEE 期刊"
     },
     "doi:10.1109/mipro70003.2026.11591743": {
       "abstract": "Applications running on Kubernetes platforms are common targets for cyberattacks. Because Kubernetes can host almost any application environment, its widespread adoption makes it an attractive target for attackers. Kubernetes, the most popular container orchestration system, consists of worker nodes that run applications in isolated environments called containers. Despite this isolation, containers may still be vulnerable to known attack vectors. One such vector is remote code execution (RCE), which allows an attacker to execute malicious commands on a compromised system. In this paper, we present a command anomaly detection approach based on an autoencoder neural network. The autoencoder is trained on normal commands and detects anomalies as outliers from typical command patterns. We use eBPF and the exec system call to construct a dataset and to capture command executions in real time during evaluation. The experimental results demonstrate that the proposed method successfully detects known attack vectors, including remote code execution attacks.",
@@ -2347,7 +2367,7 @@
       "uid": "doi:10.1109/mipro70003.2026.11591743",
       "url": "https://doi.org/10.1109/mipro70003.2026.11591743",
       "venue": "International Convention on Information and Communication Technology, Electronics and Microelectronics",
-      "venue_type": "IEEE 论文"
+      "venue_type": "IEEE 会议"
     },
     "doi:10.1109/noms69089.2026.11668192": {
       "abstract": "The transition toward 6G requires network infrastructures that are not merely automated but inherently intelligent and adaptive. Although modern networks have become more dynamic through the adoption of SDN, NFV, and related architectures, they still rely heavily on rigid, pre-defined automation workflows and lack the reasoning capabilities required to interpret high-level human intents and translate them into concrete operational plans. This paper introduces the concept of Fluid Networks as infrastructures capable of deep, real-time structural and functional adaptation across across all layers of the stack and network segments. To realize this vision, we propose a novel hierarchical Agentic AI-based framework that bridges the gap between natural language intents and fine-grained network programmability. Our architecture deploys autonomous AI agents leveraging the Model Context Protocol (MCP) and Extended Berkeley Packet Filter (eBPF) for dynamic, kernellevel data-plane programmability. We validate the framework through an autonomous DDoS-mitigation scenario, demonstrating its ability to translate high-level natural-language directives into high-performance firewall implementations. The resulting closed-loop, self-healing workflow aligns with the principles of Zero-Touch Network and Service Management and illustrates a practical step toward fully Fluid Networks.",
@@ -2598,7 +2618,7 @@
       ],
       "batch_date": "2026-04",
       "categories": [],
-      "ccf_rank": "CCF-C",
+      "ccf_rank": "",
       "code_urls": [],
       "comment": "",
       "doi": "10.1109/wcncw67598.2026.11555547",
@@ -2630,7 +2650,7 @@
       "uid": "doi:10.1109/wcncw67598.2026.11555547",
       "url": "https://doi.org/10.1109/wcncw67598.2026.11555547",
       "venue": "IEEE Wireless Communications and Networking Conference Workshops (WCNCW)",
-      "venue_type": "IEEE 会议"
+      "venue_type": "IEEE Workshop"
     },
     "doi:10.1109/wfcs67029.2026.11511652": {
       "abstract": "Fast and predictable packet processing is essential for time-sensitive PROFINET communication on Linux-based controllers. In this context, the Siemens PROFINET Software Development Kit (PN SDK) provides a widely used toolkit for implementing PROFINET controllers and devices. In current Linux-based deployments, the PN SDK commonly relies on the AF_PACKET path to capture, process and steer Ethernet frames; however, stack-level overhead can limit throughput consistency and robustness under heavy load. Recent Linux kernel technologies based on eBPF and eXpress Data Path (XDP) enable earlier packet handling and efficient packet steering, offering a promising alternative for industrial real-time communication stacks. This paper integrates an XDP-based processing path into the PN SDK controller runtime and provides a comparative evaluation against the AF_PACKET-based variant using (i) iperf3 throughput/jitter measurements and (ii) certificationoriented PROFINET Netload robustness tests. The results show that the XDP-based variant removes the need for stack-level NRT rate limiting in the tested setup and substantially improves timing stability while maintaining PROFINET communication reliability under stress. Across Netload Faulty Communication tests, the XDP variant yields on average approximately 61% fewer AR drops and 49% lower total downtime than AF_PACKET, indicating that early in-driver processing via XDP can improve throughput consistency and robustness for production-grade PROFINET RT controllers.",
@@ -2676,7 +2696,7 @@
       "uid": "doi:10.1109/wfcs67029.2026.11511652",
       "url": "https://doi.org/10.1109/wfcs67029.2026.11511652",
       "venue": "IEEE International Workshop on Factory Communication Systems (WFCS)",
-      "venue_type": "IEEE 会议"
+      "venue_type": "IEEE Workshop"
     },
     "doi:10.1117/12.3110521": {
       "abstract": "Modern data centers and enterprise storage environments have increasingly high requirements for storage performance and cost-effectiveness. However, the parameter configuration of hierarchical storage cache acceleration systems varies greatly across different hardware environments, and no single parameter configuration or I/O control method can meet all production scenarios. To address this demand, this paper proposes BCACHEAICONF—an intelligent configuration technology for hierarchical storage cache acceleration systems. This method collects bcache performance data in real time through eBPF technology, constructs a relational model between configuration parameters, intermediate state, and output performance indicators, and adopts machine learning and a two-stage optimization solution method of “coarse traversal + fine search” to realize dynamic optimization of bcache configuration parameters. BCACHEAICONF can intelligently generate optimal initial configuration parameters under cost constraints, and has a built-in set of intelligent decision models that can realize real-time dynamic adjustment of storage I/O performance to meet the requirements of various business application scenarios. In addition, the intelligent decision model can continuously self-improve, constantly enhance storage performance, and achieve simpler and more intelligent cache acceleration management. Experimental results show that the storage performance of the intelligent configuration method is superior to traditional configuration methods by 10–15% in typical configuration and workloads.",
@@ -2782,7 +2802,7 @@
       ],
       "batch_date": "2026-04",
       "categories": [],
-      "ccf_rank": "CCF-A",
+      "ccf_rank": "",
       "code_urls": [],
       "comment": "",
       "doi": "10.1145/3744916.3773204",
@@ -2815,7 +2835,7 @@
       "uid": "doi:10.1145/3744916.3773204",
       "url": "https://doi.org/10.1145/3744916.3773204",
       "venue": "ACM/IEEE International Conference on Software Engineering: Companion Proceedings (ICSE-Companion)",
-      "venue_type": "ACM/IEEE 会议"
+      "venue_type": "ACM/IEEE 会议 (Companion)"
     },
     "doi:10.1145/3774904.3792487": {
       "abstract": "Modern cloud applications, from interative web services to mobile and WoT workloads, generate highly dynamic multi-tenant network demands. Guaranteeing priority-aware bandwidth remains challenging: legacy shapers like Linux Traffic Control Hierarchical Token Bucket are static and unscalable, while cloud-native solutions such as Cilium offer only coarse-grained rate limiting. We present BeeQoS, a cloud-native QoS system that delivers low-latency, adaptive, and scalable multi-priority bandwidth guarantees. BeeQoS consists of an eBPF-powered data plane for high-performance, fine-grained per-packet shaping, a demand-aware control plane that senses real-time flow requirements and adaptively reallocates bandwidth, and seamless Kubernetes integration for expressive policy specification and cluster-wide scalable deployment. Evaluation shows that BeeQoS scales to 1K+ flows with stable performance, boosts high-/medium-priority throughput by 14.6%/36.4%, cuts median latency by 72.4%, reduces deployment overhead, and improves video QoE by 27.3% over state-of-practice baselines.",
@@ -3012,7 +3032,7 @@
       "uid": "doi:10.1145/3805687.3806254",
       "url": "https://doi.org/10.1145/3805687.3806254",
       "venue": "Workshop on Challenges and Opportunities of Efficient and Performant Storage Systems (CHEOPS)",
-      "venue_type": "ACM 会议"
+      "venue_type": "ACM Workshop"
     },
     "doi:10.1145/3817124.3817267": {
       "abstract": "To address the insufficient self-healing capabilities and difficult root cause analysis of data link faults in cloud-native environments, this paper proposes an intelligent operation and maintenance system for data links. Based on eBPF technology, this paper achieves zero-intrusion collection of network golden indicators and dynamic service call topology construction. An operation and maintenance knowledge graph is built and multi-source data is fused. An intelligent root cause analysis algorithm combining graph neural networks and causal analysis is employed, reducing fault location time to the second level. Finally, a reinforcement learning self-healing decision engine based on deep Q-networks is designed to dynamically select the optimal recovery action, driven by a Kubernetes declarative API. Experimental results show that, in a thousand-node cluster, the system achieves an average root cause analysis time of 15.5 seconds and a Precision@1 of 0.78; the self-healing success rate is improved by 31.9%–90.8%, verifying the significant effectiveness of the proposed method in improving the resilience and intelligent operation and maintenance level of cloud-native systems.",
@@ -3497,7 +3517,7 @@
       "uid": "doi:10.14489/vkit.2026.05.pp.044-051",
       "url": "https://doi.org/10.14489/vkit.2026.05.pp.044-051",
       "venue": "Vestnik komp'iuternykh i informatsionnykh tekhnologii",
-      "venue_type": "学术论文"
+      "venue_type": "学术期刊"
     },
     "doi:10.15276/imms.v16.no2.294": {
       "abstract": "Актуальність дослідження обумовлена зростаючою складністю сучасних операційних систем, у яких одночасно виконуються сотні процесів і потоків, що потребують ефективних механізмів синхронізації та міжпроцесної комунікації. Неправильна організація цих механізмів спричиняє взаємоблокування, перевантаження ресурсів та зниження продуктивності системи, а відсутність наочних засобів аналізу ускладнює виявлення й усунення таких проблем на етапі розробки програмного забезпечення. Особливої гостроти це набуває для систем реального часу та вбудованих кіберфізичних систем. Для формального опису взаємодії процесів використано апарат розширених мереж Петрі з часовими обмеженнями, що забезпечують природне представлення конкурентних процесів. Для виявлення взаємоблокувань застосовано алгоритм аналізу досяжності станів та побудову графа виділення ресурсів (Resource Allocation Graph) з часовою складністю O(n + m). Для збору даних трасування у Linux використано механізм eBPF (extended Berkeley Packet Filter), а для Windows -Event Tracing for Windows (ETW). Запропоновано математичну модель взаємодії процесів на основі розширених мереж Петрі з часовими обмеженнями (кортеж PN = (P, T, F, W, M₀, τ)), яка формально описує стани процесів (READY, RUNNING, BLOCKED, WAITING), операції з м'ютексами та семафорами. Розроблено програмний інструментарій, що складається з модуля трасування, аналізатора подій,...",
@@ -3642,11 +3662,11 @@
       "institutions": [
         "PLA Information Engineering University"
       ],
-      "kind": "paper",
+      "kind": "preprint",
       "method_summary": "提出 AUSPO 系统，利用 eBPF 监控微服务通信并结合 DBSCAN 聚类生成细粒度访问控制策略。实验表明可有效阻止未授权请求且延迟开销极低。",
       "one_liner": "基于 eBPF 的自适应微服务安全策略编排系统",
       "pdf_url": "https://www.researchsquare.com/article/rs-9551302/latest.pdf",
-      "pub_status": "已发表",
+      "pub_status": "预印本",
       "published_at": "2026-05-11",
       "relevant": true,
       "score": 4,
@@ -3665,7 +3685,7 @@
       "uid": "doi:10.21203/rs.3.rs-9551302/v1",
       "url": "https://doi.org/10.21203/rs.3.rs-9551302/v1",
       "venue": "Research Square",
-      "venue_type": "学术论文"
+      "venue_type": "预印本"
     },
     "doi:10.23919/ifipnetworking70592.2026.11579087": {
       "abstract": "Existing QUIC reverse proxies typically operate at Layer 7 by terminating QUIC connections, which breaks end-to-end (E2E) transport semantics, adds overhead, and centralizes TLS keys and certificates at the proxy. We present Direc-tQUIC, a transparent QUIC reverse proxy that preserves E2E encryption and QUIC transport semantics without terminating the connection or storing backend TLS private keys at the proxy. DirectQUIC uses limited control-plane processing during connection establishment and Connection ID-based forwarding in steady state, and supports both shared-IP deployment and a full redirection mode. We implement DirectQUIC with eBPF/XDP and complement it with certificate issuance controls. Experiments with multiple QUIC stacks and major browsers show transparent deployability, while comparisons against existing Layer 7 reverse proxies show lower latency, higher throughput, and lower CPU and memory overhead.",
@@ -3677,7 +3697,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.23919/ifipnetworking70592.2026.11579087",
@@ -3721,7 +3741,7 @@
       ],
       "batch_date": "2026-05",
       "categories": [],
-      "ccf_rank": "",
+      "ccf_rank": "CCF-C",
       "code_urls": [],
       "comment": "",
       "doi": "10.23919/ifipnetworking70592.2026.11579160",
@@ -4005,7 +4025,7 @@
       "uid": "doi:10.31891/2307-5732-2026-365-26",
       "url": "https://doi.org/10.31891/2307-5732-2026-365-26",
       "venue": "Herald of Khmelnytskyi National University Technical sciences",
-      "venue_type": "学术论文"
+      "venue_type": "学术期刊"
     },
     "doi:10.3390/smartcities9060091": {
       "abstract": "This paper presents a closed-loop, CPU-aware traffic-control framework for SDN in 5G/6G multi-tenant edge environments based on commodity KVM/OVS infrastructures. It couples fine-grained data-plane telemetry via eBPF with adaptive XDP rate limiting, coordinated by a PID controller in the OVS datapath. Unlike control-plane polling, it provides real-time feedback between CPU utilization and traffic regulation. Experiments in a virtualized multi-tenant OVS testbed (KVM/virtio-net) keep CPU below per-slice CPU targets (e.g., 1.02% for a 3% setpoint), with an under-target bias that avoids overshoot while preserving stable forwarding. We attribute this bias, at light load, to a supply-limited regime, conservative per-slice CPU accounting, and stability-oriented PID tuning, and introduce a low-latency profile that mitigates this bias for latency-sensitive slices. The XDP datapath achieves 1–3 μs per-packet processing with 5–10% additional CPU overhead relative to an uninstrumented baseline, while using less CPU than OVS policing at comparable throughput. A 3% per-slice CPU target balances isolation and throughput, while 2% yields stricter isolation at the cost of higher packet loss. Software-based rate limiting can induce cross-slice interference; effective isolation holds below 1 Gbps aggregate load. Above this, shared Linux kernel overhead degrades isolation, causing significant loss; thus, XDP alone cannot ensure line-rate isolation, motivating SmartNICs. The design improves efficiency, predictability, and isolation, laying a foundation for intelligent traffic management in future resource-intensive applications.",
@@ -4052,7 +4072,7 @@
       "uid": "doi:10.3390/smartcities9060091",
       "url": "https://doi.org/10.3390/smartcities9060091",
       "venue": "Smart Cities",
-      "venue_type": "学术论文"
+      "venue_type": "学术期刊"
     },
     "doi:10.3929/ethz-c-000806180": {
       "abstract": "Service meshes have recently emerged as the de-facto standard for deploying microservices. Conceptually, they provide a uniform abstraction for inter-process communication (IPC) between services by implementing common networking mechanisms---such as encryption, routing, and load balancing---and by allowing these mechanisms to be configured and composed through high-level policies. Supporting these policies, however, comes with a significant performance cost, since service meshes interpose proxies (``sidecars'') on the data path between every service. This paper presents Beeline, a fast path for service meshes which can enforce the vast majority of application-layer policies seen in the wild directly in kernel space. Given high-level policies, Beeline automatically synthesizes an eBPF-based data plane which enforces them in the kernel. Beeline accelerates existing microservices without any code modification, and transparently falls back to existing service proxies (the slow path) for the few unsupported policies. We fully implemented Beeline, with support for both TLS and HTTP/2. Compared to state-of-the-art service meshes, Beeline reduces the median request latency of realistic applications by up to $6\\times$ while sustaining $3\\times$ more throughput.",
@@ -4883,7 +4903,7 @@
         "cs.CR",
         "cs.AI"
       ],
-      "ccf_rank": "CCF-A",
+      "ccf_rank": "",
       "code_urls": [],
       "comment": "Vision paper presented at the 1st Workshop on Operating Systems Design for AI Agents (AgenticOS '26), co-located with ASPLOS 2026",
       "doi": "10.48550/arxiv.2605.27488",
@@ -4894,7 +4914,7 @@
       "method_summary": "通过 eBPF 拦截沙箱通信并结合标准 TLS 1.3 通道绑定进行远程证明与最小权限授权。实现了多云环境下的透明、可审计的智能体通信。",
       "one_liner": "Grimlock 利用 eBPF 流量拦截与通道绑定认证，为高自主性智能体系统提供安全沙箱隔离。",
       "pdf_url": "https://arxiv.org/pdf/2605.27488v2",
-      "pub_status": "已录用",
+      "pub_status": "预印本",
       "published_at": "2026-05-26",
       "relevant": true,
       "score": 4,
@@ -5767,7 +5787,7 @@
       "uid": "doi:10.65102/is2026877",
       "url": "https://doi.org/10.65102/is2026877",
       "venue": "Ingegneria Sismica",
-      "venue_type": "学术论文"
+      "venue_type": "学术期刊"
     },
     "doi:10.65405/gme4zy77": {
       "abstract": "With the rapid evolution of container technologies in modern cloud computing architectures, container breakouts constitute a serious threat, as they exploit security vulnerabilities in shared isolation at the operating system kernel level. Traditional detection systems often lack kernel-level visibility, requiring operating system kernel monitoring for real-time analysis. This paper presents a hybrid protection framework that combines operating system kernel monitoring (eBPF) with accelerated cloud processing via Google Colab. The proposed system employs a multilayer detection mechanism, a lightweight behavioral rule layer for initial filtering, followed by a two-stage machine learning process. This latter stage includes an autoencoder model for anomaly detection and a random forest model for final classification. The experimental results achieved a classification accuracy of 96.8% and an F1-score of 96.3%, indicating a promising balance between precision and recall. The system also achieved an overall response time of 19.32 ms, with CPU resource consumption of less than 4.2%. These results indicate the effectiveness of the architectural separation between a low-level monitoring layer and a cloud-based analytics layer, providing a practical model for proactive defense systems in high-density container environments.",
@@ -6018,7 +6038,7 @@
       "uid": "url:https://ceur-ws.org/Vol-4198/paper30.pdf",
       "url": "https://ceur-ws.org/Vol-4198/paper30.pdf",
       "venue": "CEUR Workshop Proceedings",
-      "venue_type": "学术会议"
+      "venue_type": "学术研讨会"
     },
     "url:https://hal.science/hal-05621816v1": {
       "abstract": "Traditional process isolation mechanisms have predominantly focused on safeguarding the host system and colocated workloads from potentially malicious processes. This security model is well represented by modern containerization and sandboxing technologies. However, the reverse challenge, protecting a sensitive process from a compromised or untrusted host system, remains an open issue and a potentially critical vulnerability. While modern hardware-assisted Trusted Execution Environments (TEEs), such as Intel TDX and ARM TrustZone, have emerged to address this threat model, they are rather limited in scope, favoring high-end server architectures or specialized embedded systems. This paper introduces FISEL, a novel softwarebased reverse sandbox designed to shield critical processes from the rest of user space, including privileged users and applications. By dynamically intercepting system events using eBPF technology and the Linux Security Module (LSM) framework, FISEL operates entirely within the kernel to enforce strict access controls on operations that would normally allow privileged attackers to dump or overwrite a target process's memory. FISEL distinguishes itself from existing solutions through its deployment simplicity: it requires no modification of the underlying operating system architecture and, most importantly, no modification of the protected application's source code or binaries. Extensive performance evaluations demonstrate that our approach carries a latency overhead that is negligible to significative in the case of system call microbenchmarks (+0.1% to +43.1%, from simple to complex system calls) and non-measurable to small in the case of real-world client and server applications (+0.0% to +2%).",
@@ -6043,11 +6063,11 @@
         "STACK: Pile logicielle pour les infrastructures massivement géo distribuées",
         "Nantes Université"
       ],
-      "kind": "paper",
+      "kind": "preprint",
       "method_summary": "通过 eBPF 和 Linux 安全模块在内核中动态拦截系统事件，强制执行严格的访问控制。实验表明其引入的延迟开销较低且无需修改应用源码。",
       "one_liner": "提出软件级反向沙箱 FISEL，利用 eBPF 和 LSM 保护敏感进程免受特权攻击者侵害。",
       "pdf_url": "https://hal.science/hal-05621816v2/file/Fisel_PETS.pdf",
-      "pub_status": "已发表",
+      "pub_status": "预印本",
       "published_at": "2026-05-01",
       "relevant": true,
       "score": 5,
@@ -6066,7 +6086,7 @@
       "uid": "url:https://hal.science/hal-05621816v1",
       "url": "https://hal.science/hal-05621816v1",
       "venue": "HAL",
-      "venue_type": "学术论文"
+      "venue_type": "预印本"
     },
     "url:https://hal.science/hal-05663672v1": {
       "abstract": "Provenance enables security and forensic analyses by capturing causal relationships between subjects and objects as provenance graphs. Despite widespread use of eBPF capturing kernel activity to record provenance, there’s still no consensus on the capture model, the set of interfaces used to capture provenance. In this work, we analyze existing provenance systems and empirically evaluate the kernel capture interfaces that could form such a capture model. Our findings highlight the capture model as an important design choice of provenance systems, with a holistic impact. We show that capturing provenance directly within the kernel using extended Berkeley Packet Filter (eBPF) programs attached to Linux Security Module (LSM) interfaces provides the best trade-off for provenance systems among completeness, performance, and integrity.",
@@ -6088,11 +6108,11 @@
         "Institut Polytechnique de Paris",
         "Télécom SudParis"
       ],
-      "kind": "paper",
+      "kind": "preprint",
       "method_summary": "对现有系统进行了实证评估，表明直接在 LSM 接口上使用 eBPF 捕获溯源信息在完整性、性能和开销之间提供了最佳平衡。",
       "one_liner": "评估了在 Linux 安全模块接口上挂载 eBPF 程序进行系统溯源数据采集的设计权衡。",
       "pdf_url": "",
-      "pub_status": "已发表",
+      "pub_status": "预印本",
       "published_at": "2026-05-27",
       "relevant": true,
       "score": 4,
@@ -6111,7 +6131,7 @@
       "uid": "url:https://hal.science/hal-05663672v1",
       "url": "https://hal.science/hal-05663672v1",
       "venue": "HAL",
-      "venue_type": "学术论文"
+      "venue_type": "预印本"
     },
     "url:https://hdl.handle.net/10012/23030": {
       "abstract": "As our world depends more and more on digital automation and complex systems, it is important that we understand them and maintain the ability to diagnose them. Assuring the correctness of modern systems requires reasoning across multiple abstraction layers, from hardware descriptions and low-level execution models to high-level software and business logic. Maintaining the correctness of each abstraction layer is a responsibility that often falls on teams made up of developers with varying expertise, few of whom reason explicitly in formal logic. While there are numerous methods that can be employed to produce reliable systems, this thesis focuses on automated reasoning techniques and how their outputs can be made useful to their users. Automated reasoning has contributed to assuring correctness, security, and reliability of complex systems, with remarkable success. When successful, practitioners have confidence in the correctness of the claim they have proven. However, failures from automated reasoning tools often fail to provide insight into why a system is incorrect, leaving developers with opaque outcomes that are difficult to relate to system behavior or intent. The central thesis of this work is that automated reasoning is most effective when its results are expressed as concrete, diagnosable artifacts that mediate between formal models and human understanding. Rather...",

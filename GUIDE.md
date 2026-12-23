@@ -18,8 +18,8 @@
 - **CCF-B**: 领域内高水平国际会议与重要期刊, 工程落地与细分方向研究非常密集.
   - 代表会议: CoNEXT, IMC, ICNP, SoCC, Middleware, VEE, SYSTOR, HPDC, ICS, PACT, RAID, ACSAC, ESORICS, EuroS&P, DSN, LCTES, CGO, ICDCS, IPDPS, SRDS
   - 代表期刊: IEEE Transactions on Cloud Computing (TCC), Computer Networks, Computers & Security, IEEE TMC, ACM TECS, ACM TOIT
-- **CCF-C 与前沿 Workshop**: 细分领域会议或顶会同期研讨会, 往往最早出现新方向与早期系统原型.
-  - 代表会议与研讨会: ICDCN, ISPASS, WCNC, APNet, HotNets, HotOS, HotStorage, NOMS, LCN, SIGCOMM eBPF Workshop
+- **CCF-C 与前沿 Workshop**: 细分领域会议或顶会同期研讨会, 往往最早出现新方向与早期系统原型 (注: 顶会同期 Workshop / Companion 单独标注为 Workshop 或 Companion, 不混标为主会 CCF 级别).
+  - 代表会议: ICDCN, ISPASS, IEEE ICC, GLOBECOM, IFIP Networking, ICST, CCGrid, WCNC, APNet, HotNets, HotOS, HotStorage, NOMS, LCN
   - 代表期刊: IEEE TNSM, Journal of Network and Computer Applications
 
 ### 2. 出版商与载体类型
@@ -31,11 +31,12 @@
 - **arXiv 预印本**: 尚未经过正式同行评审或处于投稿阶段的最新公开手稿, 时效性最高, 适合第一时间追踪前沿热点.
 - **工程博客 / 内核动态**: 来自核心社区与一线工程团队的实践复盘, 版本演进与内核邮件列表动向, 用于补齐学术论文与工业落地之间的时间差.
 
-### 3. 发表状态标识
+### 3. 发表状态与推荐评分
 
 - **已发表**: 已被正式学术会议或期刊收录并公开出版的论文.
-- **已录用**: 论文目前以预印本形式发布, 但作者备注中已明确标明被某会议或期刊接收.
-- **预印本**: 尚未完成同行评审的早期公开版本, 后续被正式录用时状态会自动升级.
+- **已录用**: 目前仍为预印本, 但作者备注中已明确标明被某会议或期刊接收.
+- **预印本**: 尚未经过同行评审的公开初稿 (如 arXiv, HAL, Research Square, OSF Preprints 等); 后续正式发表在期刊或会议上时, 系统会在当期顶部以「往期初稿已正式发表」提醒, 并自动更新往期日报中的状态.
+- **推荐评分 (`1/5 ~ 5/5`)**: 结合出处水准与技术深度给出的快速筛选参考 —— `5/5` 顶会重磅或方向代表作, `4/5` 高价值值得精读, `3/5` 有一定参考价值, `1/5 ~ 2/5` 边缘参考.
 
 ---
 

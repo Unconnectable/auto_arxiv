@@ -34,7 +34,21 @@ SEEN_PATH = ROOT / "radar" / "seen.json"
 BJT = timezone(timedelta(hours=8))
 CN_WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 USER_AGENT = "ebpf-paper-radar/1.0"
-PREPRINT_VENUES = {"", "arxiv", "arxiv (cornell university)", "preprint", "biorxiv", "medrxiv"}
+PREPRINT_VENUES = {
+    "",
+    "arxiv",
+    "arxiv (cornell university)",
+    "preprint",
+    "preprints.org",
+    "osf preprints",
+    "biorxiv",
+    "medrxiv",
+    "techrxiv",
+    "ssrn",
+    "research square",
+    "hal",
+    "hal (le centre pour la communication scientifique directe)",
+}
 
 TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
@@ -44,7 +58,7 @@ CODE_URL_RE = re.compile(
     re.I,
 )
 ARTIFACT_TITLE_RE = re.compile(
-    r"^(?:artifact\s+for|replications?\s+for|replication\s+package|experimental\s+dataset|supplementary\s+material)\b|\bartifact\s+for\s+paper\b",
+    r"^(?:artifact\s+(?:for|appendix)|replications?\s+for|replication\s+package|experimental\s+dataset|supplementary\s+material)\b|\bartifact\s+(?:for\s+paper|appendix\s+for)\b",
     re.I,
 )
 EXCLUDED_WORK_TYPES = {"dataset", "software", "dissertation", "paratext", "erratum", "retraction"}
@@ -257,8 +271,17 @@ ACCEPTED_RE = re.compile(
 YEAR_TOKEN_RE = re.compile(r"(?:\b20[2-3]\d\b|'\d{2}\b)")
 
 
+WORKSHOP_OR_COMPANION_RE = re.compile(
+    r"\b(?:workshops?|co[\-\s]?located\s+with|companion(?:\s+proceedings)?|poster\s+session|doctoral\s+symposium|wcncw|ccgridw)\b",
+    re.I,
+)
+
+
 def detect_ccf_rank(text: str, ccf_cfg: dict[str, list[str]]) -> str:
     if not text or not ccf_cfg:
+        return ""
+    # Do not award main-track CCF rank to co-located workshops or companion/poster proceedings
+    if WORKSHOP_OR_COMPANION_RE.search(text):
         return ""
     for rank in ("A", "B", "C"):
         for venue_pat in ccf_cfg.get(rank, []) or []:
@@ -292,7 +315,7 @@ def detect_publisher_venue_type(item: dict[str, Any]) -> str:
         pub = "ACM/IEEE"
     elif "ieee/acm" in vlow:
         pub = "IEEE/ACM"
-    elif "ieee" in vlow or doi.startswith("10.1109/") or any(k in vlow for k in ("ispass", "infocom", "wcnc", "rtss", "ccnc")):
+    elif "ieee" in vlow or doi.startswith("10.1109/") or any(k in vlow for k in ("ispass", "infocom", "wcnc", "rtss", "ccnc", "globecom", "ccgrid")):
         pub = "IEEE"
     elif "usenix" in vlow or any(k in vlow for k in ("osdi", "nsdi", "fast", "usenix")):
         pub = "USENIX"
@@ -300,16 +323,21 @@ def detect_publisher_venue_type(item: dict[str, Any]) -> str:
         k in vlow for k in ("sosp", "asplos", "sigcomm", "eurosys", "sigmod", "ccs", "conext", "icdcn", "world wide web", "oopsla", "pldi", "popl", "issta", "cheops", "cug")
     ):
         pub = "ACM"
-    elif "springer" in vlow or doi.startswith("10.1007/") or "lecture notes in computer science" in vlow:
+    elif "springer" in vlow or doi.startswith("10.1007/") or "lecture notes in computer science" in vlow or "communications in computer and information science" in vlow:
         pub = "Springer"
-    elif "elsevier" in vlow or doi.startswith("10.1016/"):
+    elif "elsevier" in vlow or doi.startswith("10.1016/") or vlow == "computer networks":
         pub = "Elsevier"
+
+    if WORKSHOP_OR_COMPANION_RE.search(venue):
+        if "companion" in vlow:
+            return f"{pub} 会议 (Companion)".strip() if pub else "学术会议 (Companion)"
+        return f"{pub} Workshop".strip() if pub else "学术研讨会"
 
     # Conference vs Journal distinction
     is_conf = any(
         w in vlow
         for w in (
-            "conference", "symposium", "workshop", "proceedings",
+            "conference", "symposium", "proceedings", "convention",
             "sosp", "osdi", "asplos", "eurosys", "sigcomm", "nsdi",
             "infocom", "ccs", "ndss", "sigmod", "vldb", "icde",
             "conext", "icdcn", "imc", "icnp", "socc", "middleware",
@@ -318,10 +346,19 @@ def detect_publisher_venue_type(item: dict[str, Any]) -> str:
             "issta", "hpdc", "pact", "rtss", "dac", "cheops", "cug",
             "cnml", "hotnets", "hotos", "hotstorage", "apnet", "systor",
             "vee", "lctes", "cgo", "srds", "esorics", "ccnc",
+            "globecom", "ifip networking", "icst", "ccgrid",
             "lecture notes in computer science",
+            "communications in computer and information science",
         )
     )
-    is_journal = any(w in vlow for w in ("transactions", "journal", "jurnal", "letters", "magazine", "review", "學刊", "논문지"))
+    is_journal = any(
+        w in vlow
+        for w in (
+            "transactions", "journal", "jurnal", "letters", "magazine", "review",
+            "學刊", "논문지", "computer networks", "ieee internet computing",
+            "smart cities", "vestnik", "herald", "ingegneria sismica",
+        )
+    )
 
     if is_conf:
         return f"{pub} 会议".strip() if pub else "学术会议"
@@ -359,7 +396,11 @@ def is_formal_venue(venue: str | None) -> bool:
     if not venue:
         return False
     low = venue.strip().lower()
-    return low not in PREPRINT_VENUES and "arxiv" not in low and "preprint" not in low and low != "openalex"
+    if low in PREPRINT_VENUES:
+        return False
+    if any(tok in low for tok in ("arxiv", "preprint", "research square", "techrxiv", "ssrn")) or low == "openalex" or low.startswith("hal "):
+        return False
+    return True
 
 
 def resolve_window(
