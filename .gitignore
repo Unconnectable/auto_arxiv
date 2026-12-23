@@ -5,19 +5,19 @@ __pycache__/
 .venv/
 venv/
 
-# Local secrets & OS noise
+# Local private workspace & secrets (never upload)
+local/
+private/
+notes/
 .env
-.env.local
+.env.*
 .DS_Store
 Thumbs.db
 
-# Keep repo lightweight: do not commit PDFs, slides, or large binary materials
-materials/pdf/*
-!materials/pdf/.gitkeep
-materials/slides/*
-!materials/slides/.gitkeep
+# Binary & original document files (keep repository lightweight)
 *.pdf
 *.pptx
+*.docx
 *.key
 *.mp4
 *.zip

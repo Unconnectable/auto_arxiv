@@ -1,66 +1,89 @@
-name: eBPF Radar Fetch
+name: eBPF Paper Radar
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'radar/config.toml'
+      - 'radar/fetch.py'
+      - 'radar/digest.py'
+      - '.github/workflows/radar.yml'
   schedule:
-    # UTC 01:00 every Monday = Beijing time Monday 09:00
-    - cron: '0 1 * * 1'
-    # Want daily cloud collection instead? Uncomment below and set default DAYS to "3":
-    # - cron: '0 1 * * *'
+    # Daily at 09:15 Beijing Time (01:15 UTC).
+    # For weekly runs (Monday 09:15 Beijing Time), change to: '15 1 * * 1'
+    - cron: '15 1 * * *'
   workflow_dispatch:
     inputs:
       days:
         description: 'Lookback window in days'
         required: false
-        default: '8'
-      send_email:
-        description: 'Send lightweight alert email (requires SMTP secrets)'
-        type: boolean
-        default: true
+        default: '14'
 
 permissions:
   contents: write
 
 concurrency:
-  group: ebpf-radar-fetch
+  group: ebpf-paper-radar
   cancel-in-progress: false
 
 jobs:
-  fetch-and-notify:
+  update-radar:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Fetch latest eBPF papers & articles
+      - name: Fetch latest eBPF papers and articles
         env:
-          DAYS: ${{ github.event.inputs.days || '8' }}
+          DAYS: ${{ github.event.inputs.days || '14' }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
-          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
         run: python3 radar/fetch.py --days "$DAYS"
 
-      - name: Send optional alert email
-        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.send_email == 'true' }}
+      - name: Generate summaries and update catalog
         env:
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          MAIL_TO: ${{ secrets.MAIL_TO }}
-        run: python3 radar/notify.py
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 radar/digest.py
 
-      - name: Commit inbox and seen ledger
+      - name: Commit updates to GitHub
         run: |
+          BJT_TIME=$(python3 -c 'from datetime import datetime, timezone, timedelta; dt=datetime.now(timezone(timedelta(hours=8))); wd=["星期一","星期二","星期三","星期四","星期五","星期六","星期日"][dt.weekday()]; print(dt.strftime(f"%Y年%m月%d日 {wd} %H:%M:%S"))')
+          echo "更新时间（北京时间）: $BJT_TIME"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add radar/seen.json inbox/
+          git add radar/seen.json archive/ CATALOG.md
           if ! git diff --cached --quiet; then
-            git commit -m "chore(radar): fetch $(date -u +%Y-%m-%d)"
+            git commit -m "chore(radar): 更新 $BJT_TIME"
             git push
           else
-            echo "No new items to commit."
+            echo "No new updates to commit."
           fi
+
+      - name: Sync mirror repository (optional)
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
+            echo "Mirror repository secrets not configured; skipping sync."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os, subprocess, urllib.parse
+          repo = os.environ["GITEE_REPO"].strip()
+          token = os.environ["GITEE_TOKEN"].strip()
+          parsed = urllib.parse.urlparse(repo)
+          owner = parsed.path.strip("/").split("/")[0]
+          safe_token = urllib.parse.quote(token, safe="")
+          auth_url = f"{parsed.scheme}://{owner}:{safe_token}@{parsed.netloc}{parsed.path}"
+          res = subprocess.run(["git", "push", auth_url, "HEAD:main"], capture_output=True, text=True)
+          if res.returncode != 0:
+              raise SystemExit(f"Mirror push failed (code {res.returncode})")
+          print("Mirror repository synced successfully.")
+          PY

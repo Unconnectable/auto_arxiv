@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Cloud-friendly, zero-dependency eBPF paper & blog fetcher (Scheme B).
+"""Zero-dependency eBPF paper and engineering article fetcher.
 
-Fetches new eBPF items from arXiv, OpenAlex, and configured RSS/Atom feeds,
-performs two-level deduplication (canonical UID + normalized title) with
-preprint-to-venue upgrade detection, pre-buckets items into 4 eBPF tracks,
-and writes raw batches into inbox/ for local Antigravity (AGY) summarization.
+Collects metadata, links, author affiliations, and code repository URLs from
+arXiv, OpenAlex, and configured RSS/Atom feeds (never downloads PDF binaries),
+performs two-level deduplication with preprint-to-venue upgrade detection, and
+records pending entries in radar/seen.json for digest.py.
 """
 
 from __future__ import annotations
@@ -30,15 +30,19 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "radar" / "config.toml"
 SEEN_PATH = ROOT / "radar" / "seen.json"
-INBOX_DIR = ROOT / "inbox"
 
 BJT = timezone(timedelta(hours=8))
-USER_AGENT = "ebpf-radar/1.0 (+https://github.com/Unconnectable/auto_arxiv)"
+CN_WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+USER_AGENT = "ebpf-paper-radar/1.0"
 PREPRINT_VENUES = {"", "arxiv", "arxiv (cornell university)", "preprint", "biorxiv", "medrxiv"}
 
 TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
 ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf)/([0-9]{4}\.[0-9]{4,5}|[a-z\-]+/[0-9]{7})(?:v\d+)?", re.I)
+CODE_URL_RE = re.compile(
+    r"https?://(?:github\.com|gitlab\.com|codeberg\.org|bitbucket\.org|zenodo\.org)/[A-Za-z0-9_.\-/]+",
+    re.I,
+)
 
 
 def utc_now() -> datetime:
@@ -47,6 +51,12 @@ def utc_now() -> datetime:
 
 def iso_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def format_bjt(dt: datetime) -> str:
+    bjt_dt = dt.astimezone(BJT)
+    wd = CN_WEEKDAYS[bjt_dt.weekday()]
+    return bjt_dt.strftime(f"%Y年%m月%d日 {wd} %H:%M:%S (UTC+8)")
 
 
 def clean_text(raw: str | None, max_len: int = 0) -> str:
@@ -66,8 +76,7 @@ def normalize_title(title: str) -> str:
 def normalize_doi(doi: str | None) -> str:
     if not doi:
         return ""
-    doi = doi.strip()
-    doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", doi, flags=re.I)
+    doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", doi.strip(), flags=re.I)
     return doi.lower().strip()
 
 
@@ -78,13 +87,27 @@ def extract_arxiv_base(url_or_id: str | None) -> str:
     return m.group(1).lower() if m else ""
 
 
+def extract_code_urls(*texts: str) -> list[str]:
+    found: list[str] = []
+    seen: set[str] = set()
+    for text in texts:
+        if not text:
+            continue
+        for match in CODE_URL_RE.findall(text):
+            cleaned = match.rstrip(".,;:)]}>'\"")
+            low = cleaned.lower()
+            if low not in seen:
+                seen.add(low)
+                found.append(cleaned)
+    return found[:3]
+
+
 def canonical_uid(doi: str, arxiv_base: str, url: str) -> str:
     if doi:
         return f"doi:{doi}"
     if arxiv_base:
         return f"arxiv:{arxiv_base}"
-    norm_url = url.strip().rstrip("/")
-    return f"url:{norm_url}"
+    return f"url:{url.strip().rstrip('/')}"
 
 
 def local_name(tag: str) -> str:
@@ -92,28 +115,23 @@ def local_name(tag: str) -> str:
 
 
 def parse_dt(raw: str | None) -> datetime | None:
-    if not raw:
+    if not raw or not raw.strip():
         return None
-    raw = raw.strip()
-    if not raw:
-        return None
-    # YYYY-MM-DD
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+    s = raw.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
         try:
-            return datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            return datetime.strptime(s, "%Y-%m-%d").replace(tzinfo=timezone.utc)
         except ValueError:
             return None
-    # ISO 8601
     try:
-        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
     except ValueError:
         pass
-    # RFC 2822 (RSS pubDate)
     try:
-        dt = email.utils.parsedate_to_datetime(raw)
+        dt = email.utils.parsedate_to_datetime(s)
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
@@ -155,7 +173,7 @@ def load_seen() -> dict[str, Any]:
         data = json.loads(SEEN_PATH.read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("items"), dict):
             return data
-    return {"version": 1, "items": {}}
+    return {"version": 2, "items": {}}
 
 
 def save_seen(seen: dict[str, Any]) -> None:
@@ -175,8 +193,7 @@ def reconstruct_openalex_abstract(inv_index: dict[str, list[int]] | None) -> str
             pos_to_word[pos] = word
     if not pos_to_word:
         return ""
-    words = [pos_to_word[i] for i in sorted(pos_to_word)]
-    return clean_text(" ".join(words))
+    return clean_text(" ".join(pos_to_word[i] for i in sorted(pos_to_word)))
 
 
 def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None) -> tuple[list[dict[str, Any]], str | None]:
@@ -186,12 +203,11 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
     if not queries:
         return [], None
     max_results = max_override or int(cfg.get("max_results", 40))
-    timeout = int(cfg.get("timeout", 30))
+    timeout = int(cfg.get("timeout", 20))
 
-    search_query = " OR ".join(queries)
     params = urllib.parse.urlencode(
         {
-            "search_query": f"({search_query})",
+            "search_query": f"({' OR '.join(queries)})",
             "sortBy": "submittedDate",
             "sortOrder": "descending",
             "max_results": max_results,
@@ -199,8 +215,7 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
     )
     url = f"https://export.arxiv.org/api/query?{params}"
     try:
-        raw = http_get(url, timeout=timeout)
-        root = ET.fromstring(raw)
+        root = ET.fromstring(http_get(url, timeout=timeout))
     except Exception as err:  # noqa: BLE001
         return [], f"arXiv fetch failed: {err}"
 
@@ -230,8 +245,8 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
         authors = [
             clean_text(a.findtext("atom:name", "", ns))
             for a in entry.findall("atom:author", ns)
+            if clean_text(a.findtext("atom:name", "", ns))
         ]
-        authors = [a for a in authors if a]
         cats = [c.attrib.get("term", "") for c in entry.findall("atom:category", ns) if c.attrib.get("term")]
         summary = clean_text(entry.findtext("atom:summary", "", ns))
 
@@ -243,13 +258,15 @@ def fetch_arxiv(cfg: dict[str, Any], cutoff: datetime, max_override: int | None)
                 "title": title,
                 "title_norm": normalize_title(title),
                 "authors": authors[:8],
+                "institutions": [],
                 "published_at": pub_dt.strftime("%Y-%m-%d"),
                 "source": "arXiv",
                 "venue": "arXiv",
-                "kind": "paper",
+                "kind": "preprint",
                 "categories": cats[:4],
                 "url": abs_url,
                 "pdf_url": pdf_url,
+                "code_urls": extract_code_urls(summary),
                 "abstract": summary,
                 "require_anchor": True,
             }
@@ -266,7 +283,6 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
     per_page = max_override or int(cfg.get("per_page", 25))
     timeout = int(cfg.get("timeout", 25))
     api_key = os.environ.get("OPENALEX_API_KEY", "").strip()
-    mailto = os.environ.get("OPENALEX_MAILTO", "").strip()
 
     from_date = cutoff.strftime("%Y-%m-%d")
     items: list[dict[str, Any]] = []
@@ -278,25 +294,20 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
             "filter": f"from_publication_date:{from_date}",
             "sort": "publication_date:desc",
             "per-page": per_page,
-            "select": "id,doi,title,publication_date,primary_location,best_oa_location,open_access,authorships,abstract_inverted_index,ids",
+            "select": "id,doi,title,publication_date,type,primary_location,best_oa_location,open_access,authorships,abstract_inverted_index",
         }
         if api_key:
             params["api_key"] = api_key
-        if mailto:
-            params["mailto"] = mailto
         url = f"https://api.openalex.org/works?{urllib.parse.urlencode(params)}"
-        headers = {"User-Agent": f"{USER_AGENT} (mailto:{mailto})" if mailto else USER_AGENT}
         try:
-            raw = http_get(url, headers=headers, timeout=timeout)
-            payload = json.loads(raw.decode("utf-8"))
+            payload = json.loads(http_get(url, timeout=timeout).decode("utf-8"))
         except Exception as err:  # noqa: BLE001
             errors.append(f"OpenAlex({term}) failed: {err}")
             continue
 
         for work in payload.get("results", []):
             title = clean_text(work.get("title"))
-            pub_str = work.get("publication_date") or ""
-            pub_dt = parse_dt(pub_str)
+            pub_dt = parse_dt(work.get("publication_date") or "")
             if not title or not pub_dt or pub_dt < cutoff:
                 continue
 
@@ -310,13 +321,28 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
             arxiv_base = extract_arxiv_base(landing) or extract_arxiv_base(pdf_url)
             work_url = (f"https://doi.org/{doi}" if doi else "") or landing or work.get("id", "")
 
-            authors = []
+            authors: list[str] = []
+            institutions: list[str] = []
+            seen_inst: set[str] = set()
             for auth in (work.get("authorships") or [])[:8]:
                 name = clean_text((auth.get("author") or {}).get("display_name"))
                 if name:
                     authors.append(name)
+                for inst in auth.get("institutions") or []:
+                    inst_name = clean_text(inst.get("display_name"))
+                    if inst_name and inst_name.lower() not in seen_inst:
+                        seen_inst.add(inst_name.lower())
+                        institutions.append(inst_name)
 
             abstract = reconstruct_openalex_abstract(work.get("abstract_inverted_index"))
+            work_type = (work.get("type") or "").lower()
+            if work_type == "dataset" or "zenodo" in venue.lower():
+                kind = "artifact"
+            elif is_formal_venue(venue):
+                kind = "paper"
+            else:
+                kind = "preprint"
+
             items.append(
                 {
                     "uid": canonical_uid(doi, arxiv_base, work_url),
@@ -325,20 +351,21 @@ def fetch_openalex(cfg: dict[str, Any], cutoff: datetime, max_override: int | No
                     "title": title,
                     "title_norm": normalize_title(title),
                     "authors": authors,
+                    "institutions": institutions[:5],
                     "published_at": pub_dt.strftime("%Y-%m-%d"),
                     "source": "OpenAlex",
                     "venue": venue,
-                    "kind": "paper",
+                    "kind": kind,
                     "categories": [],
                     "url": work_url,
                     "pdf_url": pdf_url,
+                    "code_urls": extract_code_urls(abstract, landing),
                     "abstract": abstract,
                     "require_anchor": True,
                 }
             )
 
-    err_msg = "; ".join(errors) if errors else None
-    return items, err_msg
+    return items, ("; ".join(errors) if errors else None)
 
 
 def fetch_rss_feed(feed_cfg: dict[str, Any], cutoff: datetime, max_override: int | None) -> tuple[list[dict[str, Any]], str | None]:
@@ -346,14 +373,13 @@ def fetch_rss_feed(feed_cfg: dict[str, Any], cutoff: datetime, max_override: int
     url = feed_cfg.get("url", "").strip()
     if not feed_cfg.get("enabled", True) or not url:
         return [], None
-    timeout = int(feed_cfg.get("timeout", 20))
+    timeout = int(feed_cfg.get("timeout", 15))
     max_items = max_override or int(feed_cfg.get("max_items", 20))
     require_anchor = bool(feed_cfg.get("require_anchor", True))
     kind = feed_cfg.get("kind", "blog")
 
     try:
-        raw = http_get(url, timeout=timeout)
-        root = ET.fromstring(raw)
+        root = ET.fromstring(http_get(url, timeout=timeout))
     except Exception as err:  # noqa: BLE001
         return [], f"RSS({name}) failed: {err}"
 
@@ -411,6 +437,7 @@ def fetch_rss_feed(feed_cfg: dict[str, Any], cutoff: datetime, max_override: int
                 "title": title,
                 "title_norm": normalize_title(title),
                 "authors": authors[:5],
+                "institutions": [name],
                 "published_at": pub_dt.strftime("%Y-%m-%d"),
                 "source": name,
                 "venue": name,
@@ -418,6 +445,7 @@ def fetch_rss_feed(feed_cfg: dict[str, Any], cutoff: datetime, max_override: int
                 "categories": [],
                 "url": link,
                 "pdf_url": "",
+                "code_urls": extract_code_urls(summary),
                 "abstract": summary,
                 "require_anchor": require_anchor,
             }
@@ -429,8 +457,7 @@ def compile_term_pattern(terms: list[str]) -> re.Pattern[str] | None:
     cleaned = [t.strip() for t in terms if t.strip()]
     if not cleaned:
         return None
-    parts = [r"\b" + re.escape(t) + r"\b" for t in cleaned]
-    return re.compile("|".join(parts), re.I)
+    return re.compile("|".join(r"\b" + re.escape(t) + r"\b" for t in cleaned), re.I)
 
 
 def matches_filters(
@@ -441,9 +468,8 @@ def matches_filters(
     haystack = f"{item['title']} {item['abstract']}"
     if exclude_re and exclude_re.search(haystack):
         return False
-    if item.get("require_anchor", True):
-        if not anchor_re or not anchor_re.search(haystack):
-            return False
+    if item.get("require_anchor", True) and (not anchor_re or not anchor_re.search(haystack)):
+        return False
     return True
 
 
@@ -453,49 +479,39 @@ def pre_bucket_and_score(
     top_venues: list[str],
 ) -> None:
     haystack = f"{item['title']} {item['abstract']}".lower()
-    best_bucket = "general"
+    best_bucket = "net-obs"
     best_hits: list[str] = []
-    priority = ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs"]
-
-    for bucket_name in priority:
-        kws = buckets.get(bucket_name, [])
-        hits = []
-        for kw in kws:
-            if re.search(r"\b" + re.escape(kw.lower()) + r"\b", haystack):
-                hits.append(kw)
+    for bucket_name in ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs"]:
+        hits = [
+            kw for kw in buckets.get(bucket_name, [])
+            if re.search(r"\b" + re.escape(kw.lower()) + r"\b", haystack)
+        ]
         if len(hits) > len(best_hits):
             best_bucket = bucket_name
             best_hits = hits
 
-    score = 2.0
+    score = 2
     venue_lower = (item.get("venue") or "").lower()
     if any(v.lower() in venue_lower for v in top_venues):
-        score += 1.5
-    if best_bucket in {"ai-ebpf", "kernel-ext"}:
-        score += 0.5
+        score += 2
+    elif best_bucket in {"ai-ebpf", "kernel-ext"}:
+        score += 1
     if len(best_hits) >= 2:
-        score += 0.5
-    if item.get("pdf_url") or len(item.get("abstract", "")) >= 150:
-        score += 0.5
+        score += 1
 
-    item["suggested_bucket"] = best_bucket
-    item["matched_keywords"] = best_hits[:6]
-    item["rule_score"] = min(5.0, round(score, 1))
+    item["topic"] = best_bucket if best_hits else "net-obs"
+    item["tags"] = best_hits[:5]
+    item["rule_score"] = min(5, score)
 
 
 def is_formal_venue(venue: str | None) -> bool:
     if not venue:
         return False
     low = venue.strip().lower()
-    if low in PREPRINT_VENUES:
-        return False
-    if "arxiv" in low or "preprint" in low or "openalex" == low:
-        return False
-    return True
+    return low not in PREPRINT_VENUES and "arxiv" not in low and "preprint" not in low and low != "openalex"
 
 
 def merge_in_batch(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
-    """Merge metadata when two sources return the same paper in one run."""
     merged = dict(existing)
     if not merged.get("doi") and incoming.get("doi"):
         merged["doi"] = incoming["doi"]
@@ -508,144 +524,41 @@ def merge_in_batch(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[s
         merged["abstract"] = incoming["abstract"]
     if not merged.get("authors") and incoming.get("authors"):
         merged["authors"] = incoming["authors"]
+    if incoming.get("institutions") and not merged.get("institutions"):
+        merged["institutions"] = incoming["institutions"]
+    if incoming.get("categories") and not merged.get("categories"):
+        merged["categories"] = incoming["categories"]
+    if incoming.get("code_urls"):
+        merged["code_urls"] = list(dict.fromkeys([*merged.get("code_urls", []), *incoming["code_urls"]]))[:3]
     if is_formal_venue(incoming.get("venue")) and not is_formal_venue(merged.get("venue")):
         merged["venue"] = incoming["venue"]
+        merged["kind"] = "paper"
     return merged
 
 
-def render_inbox_markdown(batch: dict[str, Any]) -> str:
-    bucket_titles = {
-        "ai-ebpf": "AI × eBPF（AI Infra / Agent 安全 / AI for eBPF）",
-        "kernel-ext": "内核扩展（sched_ext / cache_ext / bpf_fault / 存储）",
-        "verify-sec": "验证与安全（Verifier / JIT / 混沌 / TEE）",
-        "net-obs": "网络与可观测（XDP / Profiling / OTel / DPU / 边缘）",
-        "general": "其他 eBPF 动态",
-    }
-    lines = [
-        f"# eBPF Radar Raw Inbox — {batch['batch_id']}",
-        "",
-        f"- 抓取时间（UTC）：`{batch['fetched_at']}`",
-        f"- 回溯窗口：`{batch['days']} 天`",
-        f"- 状态：`{batch['status']}`",
-        f"- 新增条目：**{len(batch['items'])}** | 正式发表/出处更新：**{len(batch['updates'])}**",
-        "",
-        "> 提示：这是 GitHub Actions 抓取的原始原料，直接用 AGY 对本目录说「总结未读论文」即可生成中文精炼周报。",
-        "",
-    ]
-
-    if batch.get("source_errors"):
-        lines.append("## 抓取告警")
-        for err in batch["source_errors"]:
-            lines.append(f"- {err}")
-        lines.append("")
-
-    if batch.get("updates"):
-        lines.append("## 预印本正式发表 / 出处更新")
-        for upd in batch["updates"]:
-            lines.append(
-                f"- [{upd['title']}]({upd['url']}) — `{upd['old_venue']}` → **{upd['new_venue']}** ({upd['updated_at']})"
-            )
-        lines.append("")
-
-    grouped: dict[str, list[dict[str, Any]]] = {}
-    for item in batch["items"]:
-        grouped.setdefault(item.get("suggested_bucket", "general"), []).append(item)
-
-    for bucket_key in ["ai-ebpf", "kernel-ext", "verify-sec", "net-obs", "general"]:
-        bucket_items = grouped.get(bucket_key, [])
-        if not bucket_items:
-            continue
-        lines.append(f"## {bucket_titles[bucket_key]} ({len(bucket_items)})")
-        lines.append("")
-        for idx, it in enumerate(bucket_items, 1):
-            authors = ", ".join(it.get("authors", [])[:5])
-            if len(it.get("authors", [])) > 5:
-                authors += " et al."
-            pdf_part = f" | [PDF]({it['pdf_url']})" if it.get("pdf_url") else ""
-            kws = ", ".join(it.get("matched_keywords", []))
-            kw_part = f" | 命中词: `{kws}`" if kws else ""
-            lines.append(f"### {idx}. [{it['title']}]({it['url']})")
-            lines.append(
-                f"- **出处**: {it.get('venue') or it.get('source')} | **日期**: {it['published_at']} | **规则分**: {it.get('rule_score', 2.0)}{pdf_part}{kw_part}"
-            )
-            if authors:
-                lines.append(f"- **作者**: {authors}")
-            if it.get("abstract"):
-                lines.append(f"- **摘要**: {clean_text(it['abstract'], max_len=900)}")
-            lines.append("")
-
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def write_inbox_batch(
-    batch_id: str,
-    days: int,
-    new_items: list[dict[str, Any]],
-    updates: list[dict[str, Any]],
-    source_errors: list[str],
-) -> tuple[Path, Path]:
-    INBOX_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = INBOX_DIR / f"{batch_id}.json"
-    md_path = INBOX_DIR / f"{batch_id}.md"
-
-    existing_items: list[dict[str, Any]] = []
-    existing_updates: list[dict[str, Any]] = []
-    if json_path.exists():
-        old = json.loads(json_path.read_text(encoding="utf-8"))
-        existing_items = old.get("items", [])
-        existing_updates = old.get("updates", [])
-
-    seen_uids = {it["uid"] for it in existing_items}
-    merged_items = list(existing_items)
-    for it in new_items:
-        if it["uid"] not in seen_uids:
-            merged_items.append(it)
-            seen_uids.add(it["uid"])
-
-    merged_items.sort(key=lambda x: (x.get("rule_score", 0), x.get("published_at", "")), reverse=True)
-
-    seen_upd = {(u["uid"], u["new_venue"]) for u in existing_updates}
-    merged_updates = list(existing_updates)
-    for u in updates:
-        key = (u["uid"], u["new_venue"])
-        if key not in seen_upd:
-            merged_updates.append(u)
-            seen_upd.add(key)
-
-    batch = {
-        "batch_id": batch_id,
-        "fetched_at": iso_utc(utc_now()),
-        "days": days,
-        "status": "unread",
-        "items": merged_items,
-        "updates": merged_updates,
-        "source_errors": source_errors,
-    }
-    json_path.write_text(json.dumps(batch, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(render_inbox_markdown(batch), encoding="utf-8")
-    return json_path, md_path
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Fetch latest eBPF papers and engineering articles.")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Path to config.toml")
-    parser.add_argument("--days", type=int, default=None, help="Lookback window in days")
-    parser.add_argument("--max-per-source", type=int, default=None, help="Override max items per source")
-    parser.add_argument("--dry-run", action="store_true", help="Fetch and print stats without writing files")
+    parser = argparse.ArgumentParser(description="Fetch latest eBPF papers and articles into seen.json.")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--days", type=int, default=None)
+    parser.add_argument("--max-per-source", type=int, default=None)
+    parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
     cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
     general = cfg.get("general", {})
-    days = args.days if args.days is not None else int(general.get("default_days", 8))
-    cutoff = utc_now() - timedelta(days=days)
+    days = args.days if args.days is not None else int(general.get("default_days", 14))
+    now_dt = utc_now()
+    cutoff = now_dt - timedelta(days=days)
+    batch_date = now_dt.astimezone(BJT).strftime("%Y-%m-%d")
+    now_bjt = format_bjt(now_dt)
+    now_iso = iso_utc(now_dt)
+
+    print(f"[INFO] 抓取启动（北京时间）: {now_bjt} | 回溯: {days} 天", flush=True)
 
     anchor_re = compile_term_pattern(general.get("anchor_terms", []))
     exclude_re = compile_term_pattern(general.get("exclude_terms", []))
     buckets: dict[str, list[str]] = cfg.get("buckets", {})
     top_venues: list[str] = general.get("top_venues", [])
-
-    raw_items: list[dict[str, Any]] = []
-    source_errors: list[str] = []
 
     tasks: list[tuple[str, Any]] = [
         ("arXiv", lambda: fetch_arxiv(cfg.get("arxiv", {}), cutoff, args.max_per_source)),
@@ -655,6 +568,8 @@ def main() -> int:
         feed_name = f"RSS({feed_cfg.get('name', 'unnamed')})"
         tasks.append((feed_name, lambda fc=feed_cfg: fetch_rss_feed(fc, cutoff, args.max_per_source)))
 
+    raw_items: list[dict[str, Any]] = []
+    source_errors: list[str] = []
     with ThreadPoolExecutor(max_workers=min(8, len(tasks))) as pool:
         future_map = {pool.submit(fn): name for name, fn in tasks}
         for future in as_completed(future_map):
@@ -670,7 +585,6 @@ def main() -> int:
             else:
                 print(f"[INFO] {name}: {len(items)} raw items", flush=True)
 
-    # Filter & merge duplicates within this batch
     batch_by_uid: dict[str, dict[str, Any]] = {}
     batch_title_to_uid: dict[str, str] = {}
     for it in raw_items:
@@ -692,7 +606,6 @@ def main() -> int:
             if tnorm:
                 batch_title_to_uid[tnorm] = uid
 
-    # Two-level dedup against seen.json + venue upgrade detection
     seen = load_seen()
     seen_items: dict[str, dict[str, Any]] = seen["items"]
     seen_title_to_uid = {
@@ -701,36 +614,29 @@ def main() -> int:
         if rec.get("title_norm")
     }
 
-    now_iso = iso_utc(utc_now())
-    new_items: list[dict[str, Any]] = []
-    updates: list[dict[str, Any]] = []
-
+    new_count = 0
+    update_count = 0
     for it in batch_by_uid.values():
         pre_bucket_and_score(it, buckets, top_venues)
         existing_uid = it["uid"] if it["uid"] in seen_items else seen_title_to_uid.get(it["title_norm"])
         if existing_uid:
-            old_rec = seen_items[existing_uid]
-            if is_formal_venue(it.get("venue")) and not is_formal_venue(old_rec.get("venue")):
-                old_venue = old_rec.get("venue") or old_rec.get("source") or "preprint"
-                old_rec["venue"] = it["venue"]
-                if it.get("doi") and not old_rec.get("doi"):
-                    old_rec["doi"] = it["doi"]
-                old_rec["venue_updated_at"] = now_iso
-                old_rec["update_emailed_at"] = None
-                updates.append(
-                    {
-                        "uid": existing_uid,
-                        "title": old_rec["title"],
-                        "url": it["url"] or old_rec["url"],
-                        "old_venue": old_venue,
-                        "new_venue": it["venue"],
-                        "updated_at": now_iso[:10],
-                    }
-                )
+            old = seen_items[existing_uid]
+            # Enrich missing affiliations/code links or detect formal venue upgrade
+            if it.get("institutions") and not old.get("institutions"):
+                old["institutions"] = it["institutions"]
+            if it.get("code_urls"):
+                old["code_urls"] = list(dict.fromkeys([*old.get("code_urls", []), *it["code_urls"]]))[:3]
+            if is_formal_venue(it.get("venue")) and not is_formal_venue(old.get("venue")):
+                old["previous_venue"] = old.get("venue") or old.get("source") or "preprint"
+                old["venue"] = it["venue"]
+                old["kind"] = "paper"
+                if it.get("doi") and not old.get("doi"):
+                    old["doi"] = it["doi"]
+                old["venue_updated_at"] = now_bjt
+                old["venue_update_batch"] = batch_date
+                update_count += 1
             continue
 
-        it["ingested_at"] = now_iso
-        new_items.append(it)
         seen_items[it["uid"]] = {
             "uid": it["uid"],
             "doi": it["doi"],
@@ -738,38 +644,43 @@ def main() -> int:
             "title": it["title"],
             "title_norm": it["title_norm"],
             "authors": it["authors"],
+            "institutions": it["institutions"],
             "published_at": it["published_at"],
             "ingested_at": now_iso,
+            "ingested_at_bjt": now_bjt,
+            "batch_date": batch_date,
             "source": it["source"],
             "venue": it["venue"],
             "kind": it["kind"],
+            "categories": it["categories"],
             "url": it["url"],
             "pdf_url": it["pdf_url"],
-            "abstract": clean_text(it["abstract"], max_len=600),
-            "suggested_bucket": it["suggested_bucket"],
-            "matched_keywords": it["matched_keywords"],
-            "rule_score": it["rule_score"],
-            "emailed_at": None,
+            "code_urls": it["code_urls"],
+            "abstract": clean_text(it["abstract"], max_len=1400),
+            "topic": it["topic"],
+            "tags": it["tags"],
+            "score": it["rule_score"],
+            "relevant": True,
+            "summarized": False,
+            "one_liner": "",
+            "method_summary": "",
+            "summary_model": "",
         }
         if it["title_norm"]:
             seen_title_to_uid[it["title_norm"]] = it["uid"]
+        new_count += 1
 
-    new_items.sort(key=lambda x: (x.get("rule_score", 0), x.get("published_at", "")), reverse=True)
-    print(f"[INFO] Filtered unique: {len(batch_by_uid)} | New: {len(new_items)} | Venue updates: {len(updates)}")
-
+    print(f"[INFO] 过滤后唯一条目: {len(batch_by_uid)} | 新增: {new_count} | 正式发表更新: {update_count}", flush=True)
     if args.dry_run:
-        for i, it in enumerate(new_items[:15], 1):
-            print(f"  {i:2d}. [{it['suggested_bucket']}] ({it['rule_score']}) {it['published_at']} | {it['venue']} | {it['title']}")
         return 0
 
-    if not new_items and not updates:
-        print("[INFO] Nothing new to write.")
-        return 0
-
-    batch_id = datetime.now(BJT).strftime("%Y-%m-%d")
-    json_path, md_path = write_inbox_batch(batch_id, days, new_items, updates, source_errors)
-    save_seen(seen)
-    print(f"[INFO] Saved inbox batch: {json_path.relative_to(ROOT)} & {md_path.relative_to(ROOT)}")
+    seen["last_fetch_bjt"] = now_bjt
+    seen["last_fetch_errors"] = source_errors
+    if new_count > 0 or update_count > 0:
+        save_seen(seen)
+        print(f"[INFO] 已写入 {SEEN_PATH.relative_to(ROOT)}", flush=True)
+    else:
+        print("[INFO] 无新增内容，跳过写入。", flush=True)
     return 0
 
 

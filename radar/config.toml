@@ -1,11 +1,8 @@
 [general]
-# Default lookback window in days (used when --days is not passed)
-default_days = 8
+# Default lookback window in days when --days is not specified
+default_days = 14
 
-# Maximum items shown in a single alert email (all items are still saved to inbox/)
-max_email_items = 15
-
-# Strong eBPF anchor terms to prevent false positives (word-boundary matched, case-insensitive)
+# Strong eBPF anchor terms (word-boundary matched, case-insensitive)
 anchor_terms = [
   "eBPF",
   "XDP",
@@ -13,7 +10,9 @@ anchor_terms = [
   "sched_ext",
   "cache_ext",
   "gpu_ext",
+  "autonuma_ext",
   "bpf_fault",
+  "BPF arena",
   "libbpf",
   "bpftrace",
   "bpftime",
@@ -30,7 +29,7 @@ anchor_terms = [
   "Beyla",
 ]
 
-# Obvious non-systems collisions (band-pass filter, biology, etc.)
+# Filter obvious non-systems abbreviation collisions
 exclude_terms = [
   "band-pass filter",
   "bandpass filter",
@@ -38,7 +37,7 @@ exclude_terms = [
   "bronchopleural fistula",
 ]
 
-# Top systems/networking/security venues receive a rule-score boost
+# Top systems/networking/security venues for baseline ranking
 top_venues = [
   "OSDI",
   "SOSP",
@@ -58,8 +57,17 @@ top_venues = [
   "IMC",
 ]
 
+[gemini]
+# Ordered fallback list of Gemini REST API model IDs (Free Tier compatible)
+models = [
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+]
+batch_size = 10
+timeout = 60
+
 [buckets]
-# 4 core eBPF directions used for preliminary grouping before AGY summarizes
 ai-ebpf = [
   "gpu_ext",
   "GPU",
@@ -119,7 +127,6 @@ verify-sec = [
   "TDX",
   "SEV",
   "CCA",
-  "sandbox",
   "isolation",
   "BPF-LSM",
   "security",
@@ -175,7 +182,6 @@ queries = [
 enabled = true
 per_page = 25
 timeout = 25
-# Tip: set optional OPENALEX_API_KEY secret (free account = $1/day budget) for higher reliability on shared GitHub runners
 search_terms = [
   "eBPF",
   "sched_ext OR cache_ext OR gpu_ext OR bpf_fault",
